@@ -1222,15 +1222,27 @@ function TargetsDialog({ open, sheet, onClose }) {
   );
 }
 
-/* My work: today's work for the person signed in, to fill in quickly. */
+/* My work: a day's work for the person signed in, to fill in quickly. It
+   opens on today; another day of the month can be picked, to fill in a day
+   gone by (work finished the next morning, say) or see what is set ahead. */
+
+const shortDayName = (date) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 function MyDay({ sheet, me, totals, tasks, notes }) {
   const assigners = sheet.assigners ?? {};
-  const day = sheet.days.find((item) => item.date === sheet.today);
+  // The month's working days (Sundays and holidays are off).
+  const workingDays = sheet.days.filter((item) => !item.off);
+  const inMonth = workingDays.some((item) => item.date === sheet.today);
+  const [picked, setPicked] = useState(
+    () =>
+      (inMonth ? sheet.today : null) ?? workingDays.filter((item) => item.date <= sheet.today).at(-1)?.date ?? workingDays[0]?.date ?? null,
+  );
   const [adding, setAdding] = useState(false);
-  if (!day) return <Empty title="This is not this month">Go to this month to fill in today's work.</Empty>;
-  if (day.sunday) return <Empty title="Sunday is off">Nothing to fill in today.</Empty>;
-  if (day.holiday) return <Empty title={`${day.holiday}, the office is closed`}>Nothing to fill in today.</Empty>;
+  const day = sheet.days.find((item) => item.date === picked);
+  if (!day) return <Empty title="No working days">There is no working day to fill in this month.</Empty>;
+  const isToday = day.date === sheet.today;
+  const ahead = day.date > sheet.today;
   const total = totals[`${me.id}|${day.date}`];
   const entries = total?.entries ?? [];
   // So far: the days gone by, and today once it is filled in.
@@ -1245,10 +1257,34 @@ function MyDay({ sheet, me, totals, tasks, notes }) {
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[2fr_1fr]">
       <Panel>
-        <PanelTitle>Today, {dayTitle(day.date)}</PanelTitle>
+        <PanelTitle
+          action={
+            <SelectBox
+              aria-label="Day"
+              value={day.date}
+              onChange={(event) => {
+                setPicked(event.target.value);
+                setAdding(false);
+              }}
+            >
+              {workingDays.map((item) => (
+                <option key={item.date} value={item.date}>
+                  {shortDayName(item.date)}
+                  {item.date === sheet.today ? ' (today)' : ''}
+                </option>
+              ))}
+            </SelectBox>
+          }
+        >
+          {isToday ? `Today, ${dayTitle(day.date)}` : dayTitle(day.date)}
+        </PanelTitle>
         <div className="px-4 pb-3 sm:px-5">
           {entries.length === 0 && !adding && (
-            <p className="py-3 text-sm text-muted">No target set for today yet. You can still fill in what you did.</p>
+            <p className="py-3 text-sm text-muted">
+              {ahead
+                ? 'No target set for this day yet.'
+                : `No target set for ${isToday ? 'today' : 'this day'} yet. You can still fill in what you did.`}
+            </p>
           )}
           {entries.map((entry) => (
             <WorkLine
@@ -1263,7 +1299,7 @@ function MyDay({ sheet, me, totals, tasks, notes }) {
             />
           ))}
           {adding && <WorkLine person={me} day={day} today={sheet.today} onDone={() => setAdding(false)} types={sheet.types ?? []} wide />}
-          {canAdd && !adding && (
+          {canAdd && !adding && !ahead && (
             <Button variant="ghost" className="mt-2" onClick={() => setAdding(true)}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               {entries.length ? 'Add other work' : 'Add work'}
@@ -1678,7 +1714,7 @@ export default function WorkTracker() {
                   onComments={(title, list) => setReading({ title, user: list[0]?.user, date: list[0]?.date })}
                 />
               )}
-              <MyDay sheet={sheet} me={me} totals={totals} tasks={sheet.tasks} notes={notes} />
+              <MyDay key={`${sheet.month}|${sheet.department}`} sheet={sheet} me={me} totals={totals} tasks={sheet.tasks} notes={notes} />
             </div>
           ) : (
             <div className="space-y-4">

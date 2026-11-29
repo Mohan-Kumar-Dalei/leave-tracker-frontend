@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, MessageSquare, Pencil, Trash2, X } from 'lucide-react';
+import { Check, ClipboardList, MessageSquare, Pencil, Trash2, X } from 'lucide-react';
 import { MandalaBackdrop, MandalaCorner } from '../../components/MandalaCorner';
 import { useState } from 'react';
 import { SegmentedTabs } from '../../components/Tabs';
@@ -807,9 +807,20 @@ export function MyDashboard({ sheet, me, notes, onComments }) {
       )}
 
       {mine.length === 0 ? (
-        <Empty title="No work assigned">
-          {period === 'day' ? 'Nobody has given you a target for this day yet.' : 'Nobody has given you a target this month yet.'}
-        </Empty>
+        // A small card in line with the rest, not a gap in the middle.
+        <Panel className="flex items-center gap-3 px-4 py-3.5 sm:px-5">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-sunken text-muted">
+            <ClipboardList className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-medium">No work given to you yet</p>
+            <p className="text-[13px] text-muted">
+              {period === 'day'
+                ? 'Nobody has set you a target for this day. You can still add your own work in My work.'
+                : 'Nobody has set you a target this month. You can still add your own work in My work.'}
+            </p>
+          </div>
+        </Panel>
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-[1fr_2fr]">
           <ArtPanel title="My work">

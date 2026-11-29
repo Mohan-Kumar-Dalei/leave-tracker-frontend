@@ -1702,28 +1702,37 @@ export default function WorkTracker() {
           {shownTab === 'report' ? (
             <WorkReport key={`${sheet.month}|${sheet.department}`} sheet={sheet} />
           ) : shownTab === 'mine' && me ? (
-            <div className="space-y-4">
+            // Each tab's pieces have keys of their own: the same key on two
+            // pieces mixed them up, and going back to Dashboard showed them twice.
+            <div key="mine" className="space-y-4">
               {/* Someone who leads others sees the team on Dashboard, so
                   their own work's dashboard is here, at the top. */}
               {leadsHere(sheet, me) && (
                 <MyDashboard
-                  key={`${sheet.month}|${sheet.department}`}
+                  key={`my-dashboard|${sheet.month}|${sheet.department}`}
                   sheet={sheet}
                   me={me}
                   notes={notes}
                   onComments={(title, list) => setReading({ title, user: list[0]?.user, date: list[0]?.date })}
                 />
               )}
-              <MyDay key={`${sheet.month}|${sheet.department}`} sheet={sheet} me={me} totals={totals} tasks={sheet.tasks} notes={notes} />
+              <MyDay
+                key={`my-day|${sheet.month}|${sheet.department}`}
+                sheet={sheet}
+                me={me}
+                totals={totals}
+                tasks={sheet.tasks}
+                notes={notes}
+              />
             </div>
           ) : (
-            <div className="space-y-4">
+            <div key="dashboard" className="space-y-4">
               {/* A manager over several departments sees them all first. */}
               {(overview?.items?.length ?? 0) > 1 && (
                 <DepartmentsOverview items={overview.items} current={sheet.department} onPick={pickDepartment} />
               )}
               <WorkDashboard
-                key={`${sheet.month}|${sheet.department}`}
+                key={`dashboard|${sheet.month}|${sheet.department}`}
                 sheet={sheet}
                 me={me}
                 notes={notes}

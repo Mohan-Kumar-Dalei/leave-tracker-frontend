@@ -288,8 +288,11 @@ const countedDays = (sheet) => sheet.days.filter((day) => !day.off && day.date <
 
 function TeamDashboard({ sheet, me, notes, search = '', onComments }) {
   const workingDays = sheet.days.filter((day) => !day.off);
-  const inMonth = sheet.today >= sheet.days[0].date && sheet.today <= sheet.days.at(-1).date;
-  const firstDay = inMonth ? sheet.today : (countedDays(sheet).at(-1) ?? workingDays[0]?.date);
+  // Today, or on a Sunday or holiday (or another month) the last working day
+  // gone by, so the day shown is always one in the day list.
+  const firstDay = workingDays.some((day) => day.date === sheet.today)
+    ? sheet.today
+    : (workingDays.filter((day) => day.date <= sheet.today).at(-1)?.date ?? workingDays[0]?.date);
   // An assistant manager or a manager runs the whole department, so they see
   // everyone (no "My team" to switch to); a team lead can look at their own
   // team or everyone.
@@ -711,9 +714,12 @@ function RemoveConfirm({ removing, onClose, loading, onConfirm }) {
 
 export function MyDashboard({ sheet, me, notes, onComments }) {
   const workingDays = sheet.days.filter((day) => !day.off);
-  const inMonth = sheet.today >= sheet.days[0].date && sheet.today <= sheet.days.at(-1).date;
   const [period, setPeriod] = useState('month');
-  const [date, setDate] = useState(inMonth ? sheet.today : (workingDays.at(-1)?.date ?? sheet.days[0].date));
+  const [date, setDate] = useState(
+    workingDays.some((day) => day.date === sheet.today)
+      ? sheet.today
+      : (workingDays.filter((day) => day.date <= sheet.today).at(-1)?.date ?? workingDays[0]?.date ?? sheet.days[0].date),
+  );
 
   const mine = sheet.entries
     .filter((entry) => entry.user === me.id && (period === 'month' || entry.date === date))

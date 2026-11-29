@@ -305,9 +305,13 @@ function Card({ title, entries, when, big = false }) {
 
 export function WorkReport({ sheet }) {
   const workingDays = sheet.days.filter((day) => !day.off);
-  const inMonth = sheet.today >= sheet.days[0].date && sheet.today <= sheet.days.at(-1).date;
   const [period, setPeriod] = useState('month');
-  const [date, setDate] = useState(inMonth ? sheet.today : (workingDays.at(-1)?.date ?? sheet.days[0].date));
+  // Today, or on a Sunday or holiday the last working day gone by.
+  const [date, setDate] = useState(
+    workingDays.some((day) => day.date === sheet.today)
+      ? sheet.today
+      : (workingDays.filter((day) => day.date <= sheet.today).at(-1)?.date ?? workingDays[0]?.date ?? sheet.days[0].date),
+  );
   const entries = sheet.entries.filter((entry) => (period === 'day' ? entry.date === date : true));
   const kinds = [...new Set(entries.map(kindOf))].sort((a, b) => a.localeCompare(b));
   const when =

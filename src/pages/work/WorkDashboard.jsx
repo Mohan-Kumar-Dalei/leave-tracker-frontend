@@ -246,7 +246,7 @@ function Hero({ eyebrow, title, target, achieved, due = target, facts = [] }) {
 // A panel with the mandala faintly behind its title.
 function ArtPanel({ title, children }) {
   return (
-    <section className="relative isolate overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+    <section className="relative isolate overflow-hidden rounded-xl border border-line bg-surface shadow-card lg:h-full">
       <MandalaBackdrop className="-top-24 -right-20 h-48 w-48 text-[#a8650b]" />
       <h3 className="border-b border-line px-4 py-3 text-sm font-semibold sm:px-5">{title}</h3>
       {children}
@@ -527,7 +527,7 @@ function TeamDashboard({ sheet, me, notes, search = '', onComments }) {
               : 'Nobody has a target for this work this month yet.'}
         </Empty>
       ) : (
-        <div className="grid items-start gap-4 lg:grid-cols-[1fr_2fr]">
+        <div className="grid items-start gap-4 lg:grid-cols-[1fr_2fr] lg:items-stretch">
           <ArtPanel title="By work">
             <ul className="divide-y divide-line lg:max-h-[min(62vh,560px)] lg:overflow-y-auto">
               {byWork.map((item) => (
@@ -587,7 +587,7 @@ function TeamDashboard({ sheet, me, notes, search = '', onComments }) {
             </ul>
           </ArtPanel>
 
-          <Panel>
+          <Panel className="lg:h-full">
             <PanelTitle>Who did what{period === 'day' ? `, ${shortDay(date)}` : ', this month'}</PanelTitle>
             <div className="overflow-x-auto lg:max-h-[min(62vh,560px)] lg:overflow-auto">
               <table className="w-full text-sm">
@@ -828,7 +828,7 @@ export function MyDashboard({ sheet, me, notes, onComments }) {
           </div>
         </Panel>
       ) : (
-        <div className="grid items-start gap-4 lg:grid-cols-[1fr_2fr]">
+        <div className="grid items-start gap-4 lg:grid-cols-[1fr_2fr] lg:items-stretch">
           <ArtPanel title="My work">
             <ul className="divide-y divide-line lg:max-h-[min(62vh,560px)] lg:overflow-y-auto">
               {byWork.map((item) => (
@@ -855,7 +855,7 @@ export function MyDashboard({ sheet, me, notes, onComments }) {
             </ul>
           </ArtPanel>
 
-          <Panel>
+          <Panel className="lg:h-full">
             <PanelTitle>Assigned to me{period === 'day' ? `, ${dayLabel(date)}` : ''}</PanelTitle>
             <div className="overflow-x-auto lg:max-h-[min(62vh,560px)] lg:overflow-auto">
               <table className="w-full text-sm">

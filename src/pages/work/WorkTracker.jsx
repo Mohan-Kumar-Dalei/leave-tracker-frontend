@@ -1255,8 +1255,8 @@ function MyDay({ sheet, me, totals, tasks, notes }) {
   const canAdd = true;
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[2fr_1fr]">
-      <Panel>
+    <div className="grid items-start gap-4 lg:grid-cols-[2fr_1fr] lg:items-stretch">
+      <Panel className="lg:h-full">
         <PanelTitle
           action={
             <SelectBox
@@ -1308,7 +1308,7 @@ function MyDay({ sheet, me, totals, tasks, notes }) {
           <Comments person={me} day={day} comments={notes[`${me.id}|${day.date}`]} tasks={entries.map((entry) => entry.task)} />
         </div>
       </Panel>
-      <div className="space-y-4">
+      <div className="flex flex-col gap-4">
         <Panel>
           <PanelTitle>{monthTitle(sheet.month)}</PanelTitle>
           <dl className="grid grid-cols-3 gap-2 px-4 py-4 text-center sm:px-5">
@@ -1347,7 +1347,8 @@ function MyOutcomes({ entries: all, me, when }) {
     byWork.set(name, [...(byWork.get(name) ?? []), entry]);
   }
   return (
-    <Panel>
+    // Fills the rest of its column, so My work's two sides end level.
+    <Panel className="lg:flex-1">
       <div className="flex min-h-12 items-center justify-between gap-2 border-b border-line px-4 py-2 sm:px-5">
         <h2 className="text-sm font-semibold">What came of it</h2>
         {items.length > 0 && <ChartSwitch value={style} onChange={setStyle} picture={{ title, subtitle: when, items, done }} compact />}

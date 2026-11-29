@@ -37,12 +37,22 @@ export default function Schedule() {
         Team leaves and holidays for the year.
       </PageHeading>
 
-      <Reveal delay={0.04}>
-        <EntryPanel label="Filter upcoming" filters={UPCOMING_FILTERS} entries={data?.upcoming ?? []} loading={isPending || isPlaceholderData} />
-      </Reveal>
-      <Reveal delay={0.08}>
-        <EntryPanel label="Filter past" filters={PAST_FILTERS} entries={data?.past ?? []} loading={isPending || isPlaceholderData} scroll />
-      </Reveal>
+      {/* Side by side on a wide screen, as tall as the window, each list
+          scrolling inside; one after the other on a phone or tablet. */}
+      <div className="grid gap-4 lg:h-[calc(100dvh-12.5rem)] lg:min-h-[28rem] lg:grid-cols-2">
+        <Reveal delay={0.04} className="lg:min-h-0">
+          <EntryPanel
+            label="Filter upcoming"
+            filters={UPCOMING_FILTERS}
+            entries={data?.upcoming ?? []}
+            loading={isPending || isPlaceholderData}
+            fill
+          />
+        </Reveal>
+        <Reveal delay={0.08} className="lg:min-h-0">
+          <EntryPanel label="Filter past" filters={PAST_FILTERS} entries={data?.past ?? []} loading={isPending || isPlaceholderData} fill />
+        </Reveal>
+      </div>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { CalendarDays, Palmtree, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { dayRange, dayWord, slashDate, weekday } from '../lib/dates';
+import { dayRange, dayWord, monthLabel, slashDate, weekday } from '../lib/dates';
 import { StatusBadge } from './StatusBadge';
 import { Button, Empty, Panel, RowsSkeleton, SelectBox } from './ui';
 
@@ -42,10 +42,11 @@ function EntryRow({ entry, onAvail }) {
       : entry.note;
 
   return (
-    // Laid out by the width of the list, not the screen: with the side column
-    // the list is narrower, so the note moves to its own line until there is room.
-    <li className="grid gap-x-4 gap-y-1 border-b border-line px-4 py-3 last:border-b-0 @xl:grid-cols-[150px_minmax(0,1fr)_auto] @xl:items-center @xl:px-5 @4xl:grid-cols-[170px_minmax(150px,240px)_1fr_90px]">
-      <p className="text-[13px] tabular-nums text-muted">
+    // Laid out by the width of the list, not the screen. Narrow (a half-width
+    // panel, a phone): the date with the status beside it, then the name, then
+    // the note on one line. Wide: all four in one row.
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 border-b border-line px-4 py-2.5 last:border-b-0 @md:px-5 @4xl:grid-cols-[170px_minmax(150px,240px)_1fr_90px] @4xl:gap-x-4 @4xl:py-3">
+      <p className="col-start-1 row-start-1 text-[13px] tabular-nums text-muted @4xl:col-start-auto @4xl:row-start-auto">
         {isLeave && entry.from !== entry.to ? (
           dayRange(entry.from, entry.to)
         ) : (
@@ -54,7 +55,7 @@ function EntryRow({ entry, onAvail }) {
           </>
         )}
       </p>
-      <p className="flex items-center gap-2 text-sm font-medium">
+      <p className="col-span-2 flex items-center gap-2 text-sm font-medium @4xl:col-span-1">
         {isTeam ? (
           <Users className="h-4 w-4 shrink-0 text-pending" aria-hidden="true" />
         ) : isLeave ? (
@@ -67,8 +68,12 @@ function EntryRow({ entry, onAvail }) {
           {entry.restricted && <span className="font-normal text-muted"> (Restricted)</span>}
         </span>
       </p>
-      <p className="min-w-0 text-[13px] text-muted @xl:order-last @xl:col-span-full @4xl:order-none @4xl:col-span-1">{detail}</p>
-      <div className="justify-self-start @xl:justify-self-end">
+      {/* One line (the whole note shows on hover), so a long mail does not
+          make the row tall. */}
+      <p title={detail} className="col-span-2 min-w-0 truncate text-[13px] text-muted @4xl:col-span-1">
+        {detail}
+      </p>
+      <div className="col-start-2 row-start-1 justify-self-end @4xl:col-start-auto @4xl:row-start-auto">
         {isLeave && <StatusBadge status={entry.status} />}
         {!isLeave && entry.availed && <span className="text-[13px] font-medium text-accent">Availed</span>}
         {!isLeave && entry.canAvail && (
@@ -106,9 +111,22 @@ export function EntryPanel({ filters, entries, loading, scroll, fill = false, on
           tabIndex={scroll ? 0 : undefined}
           className={`@container ${scroll && !fill ? 'lg:max-h-96 lg:overflow-y-auto' : ''} ${fill ? 'lg:min-h-0 lg:flex-1 lg:overflow-y-auto' : ''}`}
         >
-          {shown.map((entry) => (
-            <EntryRow key={`${entry.kind}-${entry.id}`} entry={entry} onAvail={onAvail} />
-          ))}
+          {shown.map((entry, index) => {
+            // A heading for each month, kept at the top while its days scroll by.
+            const month = entry.from.slice(0, 7);
+            const heading = index === 0 || shown[index - 1].from.slice(0, 7) !== month;
+            return [
+              heading && (
+                <li
+                  key={`month-${month}`}
+                  className="sticky top-0 z-10 border-b border-line bg-sunken/95 px-4 py-1.5 text-xs font-semibold tracking-wide text-muted uppercase backdrop-blur sm:px-5"
+                >
+                  {monthLabel(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1)}
+                </li>
+              ),
+              <EntryRow key={`${entry.kind}-${entry.id}`} entry={entry} onAvail={onAvail} />,
+            ];
+          })}
         </ul>
       )}
     </Panel>

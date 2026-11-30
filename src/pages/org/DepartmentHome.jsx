@@ -323,7 +323,7 @@ function Team({ id, members, canChooseAssistant, assistants = [] }) {
 
   // The list scrolls inside the panel, so a big team fits on one screen.
   return (
-    <Panel className="flex flex-col md:h-full">
+    <Panel className="flex flex-col md:h-full lg:absolute lg:inset-0">
       <div className="flex items-center gap-3 border-b border-line px-4 py-2.5">
         <h2 className="text-sm font-semibold">Team</h2>
         <span className="grid h-6 min-w-6 place-items-center rounded-md bg-sunken px-1.5 text-xs font-medium tabular-nums">
@@ -540,17 +540,19 @@ export default function DepartmentHome() {
       {isError && <LoadError error={error} onRetry={refetch} />}
 
       {data && (
-        <div className="grid gap-4 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:h-[calc(100dvh-227px)]">
-          {/* The panels keep their own height (nothing is cut off); the join
-              requests take what is left, and the column scrolls if it all
-              does not fit. */}
-          <Reveal className="flex min-h-0 flex-col gap-4 lg:overflow-y-auto lg:overscroll-contain [&>*]:shrink-0">
+        <div className="grid gap-4 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:min-h-[calc(100dvh-227px)]">
+          {/* At least as tall as the window on a desktop. The cards on the left
+              keep their full height (nothing is cut off) and the join requests
+              take what is left; when the cards need more room the page grows
+              and scrolls. The team on the right is as tall as the left side and
+              scrolls inside, so a long team never makes the page longer. */}
+          <Reveal className="flex flex-col gap-4 [&>*]:shrink-0">
             <WorkTrackerSwitch id={id} on={Boolean(data.department.workTracker)} />
             {data.you.canInviteAssistant && <InviteAssistant id={id} pending={data.assistantInvite} />}
             <InviteTeam id={id} joinLink={data.joinLink} />
             <Requests id={id} requests={data.requests} />
           </Reveal>
-          <Reveal delay={0.06} className="min-h-0">
+          <Reveal delay={0.06} className="relative min-h-0">
             <Team id={id} members={data.members} canChooseAssistant={data.you.canChooseAssistant} assistants={data.assistants} />
           </Reveal>
         </div>

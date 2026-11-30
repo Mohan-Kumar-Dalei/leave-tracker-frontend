@@ -235,7 +235,7 @@ function Requests({ id, requests }) {
   });
 
   return (
-    <Panel className="flex min-h-0 flex-col md:flex-1">
+    <Panel className="flex min-h-0 flex-col md:min-h-56 md:flex-1">
       <PanelTitle
         action={
           requests.length ? (
@@ -541,7 +541,10 @@ export default function DepartmentHome() {
 
       {data && (
         <div className="grid gap-4 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:h-[calc(100dvh-227px)]">
-          <Reveal className="flex min-h-0 flex-col gap-4">
+          {/* The panels keep their own height (nothing is cut off); the join
+              requests take what is left, and the column scrolls if it all
+              does not fit. */}
+          <Reveal className="flex min-h-0 flex-col gap-4 lg:overflow-y-auto lg:overscroll-contain [&>*]:shrink-0">
             <WorkTrackerSwitch id={id} on={Boolean(data.department.workTracker)} />
             {data.you.canInviteAssistant && <InviteAssistant id={id} pending={data.assistantInvite} />}
             <InviteTeam id={id} joinLink={data.joinLink} />

@@ -451,7 +451,10 @@ export function AppShell() {
           {open && (
             <span className="min-w-0">
               <span className="block truncate text-sm font-medium">{user.name}</span>
-              <span className="block truncate text-xs text-white/55">{POSITION_NAME[position] ?? 'Employee'}</span>
+              {/* Their designation (Analyst, Team Lead...); the role when none is set. */}
+              <span className="block truncate text-xs text-white/55">
+                {user.designation?.trim() || POSITION_NAME[position] || 'Employee'}
+              </span>
             </span>
           )}
         </Link>

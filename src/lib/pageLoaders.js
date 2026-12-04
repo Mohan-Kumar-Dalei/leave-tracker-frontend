@@ -16,10 +16,11 @@ export const pageLoaders = {
   Register: () => import('../pages/org/Register'),
   JoinPages: () => import('../pages/org/JoinPages'),
   WorkTracker: () => import('../pages/work/WorkTracker'),
+  TimeTracker: () => import('../pages/time/TimeTracker'),
 };
 
 // The pages someone signed in can open (not the public ones).
-const SIGNED_IN = ['Overview', 'Team', 'AdminRequests', 'Employees', 'EmployeeDetail', 'Setup', 'Schedule', 'Organisation', 'LeaveTotals', 'DepartmentHome', 'WorkTracker'];
+const SIGNED_IN = ['Overview', 'Team', 'AdminRequests', 'Employees', 'EmployeeDetail', 'Setup', 'Schedule', 'Organisation', 'LeaveTotals', 'DepartmentHome', 'WorkTracker', 'TimeTracker'];
 
 let preloaded = false;
 export function preloadPages() {

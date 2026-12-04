@@ -24,6 +24,7 @@ const LeaveTotalsPage = lazy(() => pageLoaders.LeaveTotals().then((module) => ({
 const DepartmentHome = lazy(pageLoaders.DepartmentHome);
 const Register = lazy(pageLoaders.Register);
 const WorkTracker = lazy(pageLoaders.WorkTracker);
+const TimeTracker = lazy(pageLoaders.TimeTracker);
 const AcceptInvite = lazy(() => pageLoaders.JoinPages().then((module) => ({ default: module.AcceptInvite })));
 const JoinDepartment = lazy(() => pageLoaders.JoinPages().then((module) => ({ default: module.JoinDepartment })));
 // Development only: every sky of the dashboard's weather band, at /dev/sky.
@@ -42,6 +43,8 @@ const STAFF_PAGES = [
   ['profile', Profile],
   ['totals', LeaveTotalsPage],
   ['work', WorkTracker],
+  ['time', TimeTracker],
+  ['time/:tab', TimeTracker],
 ];
 
 const PAGES = {
@@ -52,6 +55,8 @@ const PAGES = {
     ['department', Team],
     ['profile', Profile],
     ['work', WorkTracker],
+    ['time', TimeTracker],
+    ['time/:tab', TimeTracker],
   ],
   // Assistant managers and managers run their department and take leave too.
   assistantmanager: [

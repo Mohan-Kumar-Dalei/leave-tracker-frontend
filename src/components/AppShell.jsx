@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarCheck, ChevronsUpDown, House, LogOut, Menu, Moon, Network, Settings2, Sun, Target, UserRound, Users } from 'lucide-react';
+import { CalendarCheck, ChevronsUpDown, Clock3, House, LogOut, Menu, Moon, Network, Settings2, Sun, Target, UserRound, Users } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useLiveUpdates } from '../hooks/useLiveUpdates';
@@ -17,7 +17,28 @@ import { Avatar } from './ProfilePhoto';
 import { IconButton } from './ui';
 
 // The daily target sheet, for everyone.
-const WORK_SECTION = { key: 'work', label: 'Work Tracker', icon: Target, items: [{ to: 'work', label: 'Work tracker' }] };
+const WORK_SECTION = { key: 'work', label: 'Work Tracker', short: 'Work', icon: Target, items: [{ to: 'work', label: 'Work tracker' }] };
+
+// The time tracker, like Zoho People's, for everyone: their own time logs,
+// timesheets and reports; whoever runs a department also approves its
+// timesheets and keeps the projects and jobs.
+const timeSection = (staff) => ({
+  key: 'time',
+  label: 'Time Tracker',
+  short: 'Time',
+  icon: Clock3,
+  items: [
+    { to: 'time', label: 'Time logs', end: true },
+    { to: 'time/timesheets', label: 'Timesheets' },
+    ...(staff
+      ? [
+          { to: 'time/approvals', label: 'Approvals' },
+          { to: 'time/projects', label: 'Projects' },
+        ]
+      : []),
+    { to: 'time/reports', label: 'Reports' },
+  ],
+});
 
 // The menu, Zoho style: a dark rail on the left with a few sections, and the
 // section's pages as tabs along the top. `to` is the page under the person's
@@ -27,6 +48,7 @@ const EMPLOYEE_SECTIONS = [
   {
     key: 'leave',
     label: 'Leave Tracker',
+    short: 'Leave',
     icon: CalendarCheck,
     items: [
       { to: 'requests', label: 'My requests' },
@@ -34,13 +56,15 @@ const EMPLOYEE_SECTIONS = [
     ],
   },
   WORK_SECTION,
-  { key: 'people', label: 'Department', icon: Network, items: [{ to: 'department', label: 'Department' }] },
+  timeSection(false),
+  { key: 'people', label: 'Department', short: 'Team', icon: Network, items: [{ to: 'department', label: 'Department' }] },
   { key: 'me', label: 'Profile', icon: UserRound, items: [{ to: 'profile', label: 'Profile' }] },
 ];
 
 const LEAVE_SECTION = {
   key: 'leave',
   label: 'Leave Tracker',
+  short: 'Leave',
   icon: CalendarCheck,
   items: [
     { to: 'requests', label: 'Leave requests', badge: true },
@@ -76,6 +100,7 @@ function staffSections({ manager, myDepartment }) {
     },
     LEAVE_SECTION,
     WORK_SECTION,
+    timeSection(true),
     {
       key: 'people',
       label: 'People',
@@ -103,6 +128,7 @@ const HR_SECTIONS = [
     ],
   },
   LEAVE_SECTION,
+  timeSection(true),
   {
     key: 'people',
     label: 'People',
@@ -506,7 +532,7 @@ export function AppShell() {
               }`}
             >
               <section.icon className="h-5 w-5" aria-hidden="true" />
-              <span className="truncate px-1">{section.label}</span>
+              <span className="max-w-full truncate px-1">{section.short ?? section.label}</span>
               {sectionBadge(section) > 0 && <Badge count={sectionBadge(section)} className="absolute left-1/2 top-1.5 ml-1.5" />}
             </Link>
           );

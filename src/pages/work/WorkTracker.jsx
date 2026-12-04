@@ -21,7 +21,7 @@ import { z } from 'zod';
 import { Tabs } from '../../components/Tabs';
 import { SheetGrid } from './SheetGrid';
 import { MyDashboard, WorkDashboard, leadsHere } from './WorkDashboard';
-import { ChartSwitch, OutcomeChart, WorkReport, outcomesOf, useChartStyle } from './WorkReport';
+import { ChartSwitch, NotesLine, OutcomeChart, WorkReport, outcomesOf, useChartStyle } from './WorkReport';
 import {
   Button,
   Dialog,
@@ -239,25 +239,44 @@ function Counts({ entry, person, day, types = [] }) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const [lines, setLines] = useState([]);
+  // Custom comments, typed comma separated: "Site down, Feed moved".
+  const [comment, setComment] = useState('');
   const [error, setError] = useState('');
   const saved = (entry?.breakdown ?? []).filter((line) => line.count > 0);
+  const notes = entry?.notes ?? [];
+  const typedNotes = comment
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
   const save = useMutation({
     mutationFn: () =>
       api.put('/work/entries', {
         user: person.id,
         date: day.date,
         task: entry.task,
-        addBreakdown: lines.map((line) => ({ label: line.label.trim(), count: Number(line.count) })),
+        ...(lines.length ? { addBreakdown: lines.map((line) => ({ label: line.label.trim(), count: Number(line.count) })) } : {}),
+        ...(typedNotes.length ? { addNotes: typedNotes } : {}),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['work'] });
-      toast.success('Counts saved', 'Added to your comments for the day.');
+      toast.success(lines.length ? 'Counts saved' : 'Comment saved', 'Added to your comments for the day.');
       setLines([]);
+      setComment('');
     },
     onError: (issue) => setError(issue.message),
   });
+  const dropNote = useMutation({
+    mutationFn: (note) => api.put('/work/entries', { user: person.id, date: day.date, task: entry.task, removeNote: note }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['work'] }),
+    onError: (issue) => toast.error('Could not remove it', issue.message),
+  });
   const submit = () => {
-    if (!lines.length) return setError('Add a line first.');
+    if (!lines.length && !typedNotes.length) return setError('Add a line or a custom comment first.');
+    if (typedNotes.some((note) => note.length > 60)) return setError('Keep each comment under 60 characters.');
+    if (!lines.length) {
+      setError('');
+      return save.mutate();
+    }
     const bad = lines.find((line) => !line.label.trim() || line.count === '' || Number.isNaN(Number(line.count)) || Number(line.count) < 0);
     if (bad) return setError('Give every line a name and a count of 0 or more.');
     const unknown = lines.find((line) => !options.some((option) => option.toLowerCase() === line.label.trim().toLowerCase()));
@@ -304,6 +323,46 @@ function Counts({ entry, person, day, types = [] }) {
           </li>
         ))}
       </ul>
+      <div className="mt-3">
+        <label htmlFor={`comment-${entry.id ?? entry.task}`} className="text-[13px] font-semibold">
+          Custom comment
+        </label>
+        {notes.length > 0 && (
+          <ul className="mt-1.5 flex flex-wrap gap-1.5" aria-label="Saved comments">
+            {notes.map((note) => (
+              <li
+                key={note}
+                className="inline-flex items-center gap-1 rounded-full border border-line bg-surface py-0.5 pr-1 pl-2.5 text-[13px]"
+              >
+                {note}
+                <button
+                  type="button"
+                  aria-label={`Remove ${note}`}
+                  disabled={dropNote.isPending}
+                  onClick={() => dropNote.mutate(note)}
+                  className="grid h-5 w-5 place-items-center rounded-full text-muted hover:bg-sunken hover:text-ink"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <input
+          id={`comment-${entry.id ?? entry.task}`}
+          value={comment}
+          maxLength={600}
+          onChange={(event) => setComment(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              submit();
+            }
+          }}
+          placeholder="Comma separated, like Site down, Feed moved"
+          className={`${inputClass(false)} mt-1.5 h-9!`}
+        />
+      </div>
       {error && <p className="mt-2 text-sm text-rejected">{error}</p>}
       <div className="mt-2 flex items-center justify-between gap-2">
         <button
@@ -317,9 +376,9 @@ function Counts({ entry, person, day, types = [] }) {
           <Plus className="h-4 w-4" aria-hidden="true" />
           Add a line
         </button>
-        {lines.length > 0 && (
+        {(lines.length > 0 || typedNotes.length > 0) && (
           <Button variant="secondary" loading={save.isPending} onClick={submit}>
-            Save counts
+            {lines.length ? 'Save counts' : 'Save comment'}
           </Button>
         )}
       </div>
@@ -1390,6 +1449,7 @@ function MyOutcomes({ entries, me, when }) {
           </div>
         </div>
       )}
+      <NotesLine entries={entries} className="border-t border-line px-4 py-3 sm:px-5" />
     </Panel>
   );
 }

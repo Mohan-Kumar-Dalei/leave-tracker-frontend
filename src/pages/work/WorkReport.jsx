@@ -40,6 +40,31 @@ export function outcomesOf(entries) {
   return [...totals.values()].filter((item) => item.count > 0).sort((a, b) => b.count - a.count);
 }
 
+// The custom comments people added beside their counts, by text, most used
+// first, otherwise in the order written: "Site down (3), Feed moved".
+export function notesOf(entries) {
+  const totals = new Map();
+  for (const entry of entries) {
+    for (const note of entry.notes ?? []) {
+      const key = note.trim().toLowerCase();
+      const was = totals.get(key);
+      totals.set(key, { text: was?.text ?? note.trim(), count: (was?.count ?? 0) + 1 });
+    }
+  }
+  return [...totals.values()].sort((a, b) => b.count - a.count);
+}
+
+export function NotesLine({ entries, className = '' }) {
+  const notes = notesOf(entries);
+  if (!notes.length) return null;
+  return (
+    <p className={`text-sm ${className}`}>
+      <span className="font-semibold">Custom comments: </span>
+      <span className="text-muted">{notes.map((note) => (note.count > 1 ? `${note.text} (${note.count})` : note.text)).join(', ')}</span>
+    </p>
+  );
+}
+
 // Grows in once it is on screen, so the ring turns and the bars fill.
 function useShown() {
   const [shown, setShown] = useState(false);
@@ -299,6 +324,7 @@ function Card({ title, entries, when, big = false }) {
       ) : (
         <OutcomeChart items={items} style={style} size={big ? 168 : 140} done={done} />
       )}
+      <NotesLine entries={entries} className="mt-4 border-t border-line pt-3" />
     </section>
   );
 }

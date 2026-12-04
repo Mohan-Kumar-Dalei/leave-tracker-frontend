@@ -326,11 +326,11 @@ export function AuthLayout({ title, intro, children }) {
           <div className="max-w-lg">
             {/* The tagline, said as the heading: TAGLINE in lib/brand.js. */}
             <h2 aria-label={TAGLINE} className="text-[44px] font-semibold leading-[1.05] tracking-[-0.035em] text-white xl:text-[52px]">
-              Every leave, every target,{' '}
+              Leave, attendance and time,{' '}
               <span className="bg-[linear-gradient(90deg,#8fb3ff,#c7b8ff_50%,#ffd59a)] bg-clip-text text-transparent">one desk.</span>
             </h2>
             <p className="mt-4 max-w-md text-base leading-relaxed text-white/65">
-              Apply for leave and approve it in one click, set the day's targets and see what the team got done, for every department.
+              Apply for leave and approve it in one click, check in for the day and log your hours, for every department.
             </p>
           </div>
           <Preview />

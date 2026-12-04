@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarCheck, Check, Mail, ShieldCheck, Target } from 'lucide-react';
+import { ArrowRight, CalendarCheck, Check, Clock3, Mail, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Logo } from '../../components/AppShell';
@@ -14,13 +14,13 @@ import { formError, rules, showServerError, useZodForm } from '../../lib/forms';
 const MARQUEE = [
   'Apply in seconds',
   'Approve in one click',
-  'Daily targets',
+  'Weekly timesheets',
   'Leave Application mails',
-  'The team sheet',
+  'Check in from anywhere',
   'Balances update by themselves',
   'Charts you can download',
   'Team calendar',
-  'What came of the work',
+  'Hours by project',
   'Join with one link',
   'Your own Gmail',
   'Leave totals by month',
@@ -109,65 +109,62 @@ function LeaveScene() {
   );
 }
 
-// The work tracker side: today's target against what was done, a target a
-// team lead just set, and the week's bars on the team sheet.
-const WORK_WEEK = [
-  ['M', 100, 118],
-  ['T', 100, 96],
-  ['W', 100, 104],
-  ['T', 100, 88],
-  ['F', 100, 120],
+// The time tracker side: the week's hours so far, a timesheet just
+// approved, and each day's hours, billable or not.
+const TIME_WEEK = [
+  ['M', 6.5, 1.5],
+  ['T', 7, 1],
+  ['W', 5.5, 2.5],
+  ['T', 7.5, 0.5],
+  ['F', 4.5, 1],
 ];
 
-function WorkScene() {
+function TimeScene() {
   return (
     <>
       <Glass className="left-0 top-4 w-64 animate-float motion-reduce:animate-none">
-        <span className="text-xs text-white/60">Broken RSS, today</span>
+        <span className="text-xs text-white/60">This week</span>
         <p className="mt-2 text-3xl font-semibold tabular-nums">
-          118<span className="text-base font-medium text-white/50"> / 100 done</span>
+          31:40<span className="text-base font-medium text-white/50"> / 40 hrs</span>
         </p>
         <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
-          <div className="h-full w-full rounded-full bg-[linear-gradient(90deg,#34c58a,#8be3bd)]" />
+          <div className="h-full w-[79%] rounded-full bg-[linear-gradient(90deg,#5b8cff,#8fb3ff)]" />
         </div>
-        <p className="mt-2 text-xs font-medium text-emerald-300">+18 over the target</p>
+        <p className="mt-2 text-xs font-medium text-[#a9c2ff]">27:15 of it billable</p>
       </Glass>
 
       <Glass className="right-0 top-0 w-60 animate-float [animation-delay:1.2s] motion-reduce:animate-none">
         <div className="flex items-start gap-3">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#5b8cff]/25 text-[#a9c2ff]">
-            <Target className="h-4 w-4" strokeWidth={2.5} />
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-400/20 text-emerald-300">
+            <Clock3 className="h-4 w-4" strokeWidth={2.5} />
           </span>
           <div className="min-w-0">
-            <p className="text-sm font-medium">Targets set</p>
-            <p className="mt-0.5 text-xs text-white/60">100 Broken RSS a day for 4 people, 23 to 27 Nov.</p>
+            <p className="text-sm font-medium">Timesheet approved</p>
+            <p className="mt-0.5 text-xs text-white/60">Week of 23 Nov, 38 hours. Sita approved it.</p>
           </div>
         </div>
       </Glass>
 
       <Glass className="bottom-0 left-16 w-72 animate-float [animation-delay:2.4s] motion-reduce:animate-none">
         <div className="flex items-center justify-between text-xs">
-          <span className="text-white/60">Team sheet, this week</span>
+          <span className="text-white/60">Hours, this week</span>
           <span className="flex items-center gap-2 text-[10px] text-white/50">
             <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-sm bg-white/25" />
-              Target
+              <span className="h-2 w-2 rounded-sm bg-[#5b8cff]" />
+              Billable
             </span>
             <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-sm bg-[#5b8cff]" />
-              Done
+              <span className="h-2 w-2 rounded-sm bg-white/25" />
+              Other
             </span>
           </span>
         </div>
         <div className="mt-3 grid h-[74px] grid-cols-5 items-end gap-3">
-          {WORK_WEEK.map(([day, target, done], index) => (
+          {TIME_WEEK.map(([day, billable, other], index) => (
             <div key={`${day}-${index}`} className="flex flex-col items-center gap-1.5">
-              <div className="flex h-14 items-end gap-1">
-                <span className="w-2.5 rounded-t-[3px] bg-white/25" style={{ height: `${(target / 120) * 100}%` }} />
-                <span
-                  className={`w-2.5 rounded-t-[3px] ${done >= target ? 'bg-[linear-gradient(180deg,#8fb3ff,#5b8cff)]' : 'bg-[linear-gradient(180deg,#ffb3a8,#f0786a)]'}`}
-                  style={{ height: `${(done / 120) * 100}%` }}
-                />
+              <div className="flex h-14 w-5 flex-col justify-end overflow-hidden rounded-t-[3px]">
+                <span className="w-full bg-white/25" style={{ height: `${(other / 9) * 100}%` }} />
+                <span className="w-full bg-[linear-gradient(180deg,#8fb3ff,#5b8cff)]" style={{ height: `${(billable / 9) * 100}%` }} />
               </div>
               <span className="text-[11px] text-white/45">{day}</span>
             </div>
@@ -180,7 +177,7 @@ function WorkScene() {
 
 const SCENES = [
   ['leave', 'Leave', LeaveScene],
-  ['work', 'Work', WorkScene],
+  ['time', 'Time', TimeScene],
 ];
 
 // The two sides of the app, one after the other every few seconds (held
@@ -190,7 +187,7 @@ function Preview() {
   const [held, setHeld] = useState(false);
   useEffect(() => {
     if (held || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
-    const timer = setInterval(() => setScene((now) => (now === 'leave' ? 'work' : 'leave')), 6000);
+    const timer = setInterval(() => setScene((now) => (now === 'leave' ? 'time' : 'leave')), 6000);
     return () => clearInterval(timer);
   }, [held]);
   return (

@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, X } from 'lucide-react';
+import { CalendarClock, Check, X } from 'lucide-react';
 import { useState } from 'react';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Tabs } from '../../components/Tabs';
 import { Button, Dialog, Empty, FormError, LoadError, LoadingBar, PageHeading, Panel, RowsSkeleton, inputClass } from '../../components/ui';
 import { api, toQuery } from '../../lib/api';
 import { useToast } from '../../lib/toast';
-import { dayLabel } from './attendanceShared';
+import { RegularizeDialog, dayLabel } from './attendanceShared';
 
 const STATUS_TABS = [
   { id: 'pending', label: 'Pending' },
@@ -49,6 +49,7 @@ function RequestRow({ item, review, children }) {
 export function MyRegularizations() {
   const queryClient = useQueryClient();
   const toast = useToast();
+  const [asking, setAsking] = useState(false);
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['attendance', 'regularizations', 'mine'],
     queryFn: () => api.get('/attendance/regularizations'),
@@ -63,7 +64,18 @@ export function MyRegularizations() {
   });
   return (
     <div className="space-y-4">
-      <PageHeading title="Regularizations">Days you asked to put right. Send one from My attendance, on the day that needs it.</PageHeading>
+      <PageHeading
+        title="Regularizations"
+        actions={
+          <Button onClick={() => setAsking(true)}>
+            <CalendarClock className="h-4 w-4" aria-hidden="true" />
+            Regularize a day
+          </Button>
+        }
+      >
+        Forgot to check in or out? Ask to put the day right. It goes to whoever approves your leave.
+      </PageHeading>
+      {asking && <RegularizeDialog onClose={() => setAsking(false)} />}
       <Panel>
         <LoadingBar show={isFetching && !isPending} />
         {isPending ? (
@@ -71,7 +83,7 @@ export function MyRegularizations() {
         ) : isError ? (
           <LoadError error={error} onRetry={refetch} />
         ) : !data.items.length ? (
-          <Empty title="No requests yet">If you forget to check in or out, regularize that day from My attendance.</Empty>
+          <Empty title="No requests yet">If you forget to check in or out, use Regularize a day above.</Empty>
         ) : (
           <ul className="divide-y divide-line">
             {data.items.map((item) => (

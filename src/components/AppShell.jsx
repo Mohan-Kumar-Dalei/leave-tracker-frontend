@@ -71,6 +71,7 @@ const EMPLOYEE_SECTIONS = [
     icon: CalendarCheck,
     items: [
       { to: 'requests', label: 'My requests' },
+      { to: 'calendar', label: 'Team calendar' },
       { to: 'totals', label: 'Leave totals' },
     ],
   },

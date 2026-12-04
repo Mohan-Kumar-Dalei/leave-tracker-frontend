@@ -44,7 +44,7 @@ export function pathFor(user, address) {
   if (path === '/admin/requests') return at(staff ? 'requests' : 'requests');
   if (path === '/admin/schedule') return at(staff ? 'upcoming' : '');
   if (path === '/admin/setup') return at(staff ? 'setup' : '');
-  if (path === '/team-calendar') return at(staff ? 'calendar' : '');
+  if (path === '/team-calendar') return at('calendar');
   if (path === '/admin/employees') return at(staff ? 'employees' : '');
   const employee = path.match(/^\/admin\/employees\/([^/]+)$/);
   if (employee) return at(staff ? `employees/${employee[1]}` : '');

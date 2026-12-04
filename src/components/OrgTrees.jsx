@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Avatar } from './ProfilePhoto';
 
 // Two org views in the style of Zoho People, laid out left to right in
@@ -109,7 +110,7 @@ function DepartmentCard({ name, on, onClick }) {
 // (see Columns), so nothing has to follow the scroll and the two always meet.
 // `leftShift` and `rightShift` move a column down (in px), e.g. to centre the
 // managers against their assistant managers.
-function Gap({ left, right, part = 'all', joinFrom = 0, leftShift = 0, rightShift = 0 }) {
+function Gap({ left, right, part = 'all', joinFrom = 0, joinBase = joinFrom, leftShift = 0, rightShift = 0 }) {
   const rows =
     part === 'left'
       ? left.items.length
@@ -118,9 +119,11 @@ function Gap({ left, right, part = 'all', joinFrom = 0, leftShift = 0, rightShif
         : Math.max(left.items.length, right?.items.length ?? 0);
   // Tall enough for the line from the chosen card too, when that card sits
   // lower than the last card on the right (a department with few people).
+  // `joinBase` is where the join sits before any scrolling, so scrolling never
+  // makes the column taller.
   const height = Math.max(
     heightOf(rows),
-    part === 'right' && joinFrom ? joinFrom + CARD / 2 : 0,
+    part === 'right' && joinBase ? joinBase + CARD / 2 : 0,
     part !== 'right' ? leftShift + heightOf(left.items.length) : 0,
     part !== 'left' && right ? rightShift + heightOf(right.items.length) : 0,
   );
@@ -270,8 +273,9 @@ function Columns({ columns, scrollLast = false, centreFirst = false }) {
   useEffect(() => {
     const element = scroller.current;
     if (!element) return undefined;
-    const update = () => setView({ top: element.scrollTop, height: element.clientHeight || Infinity });
-    update();
+    // Drawn in the same frame as the scroll, so the line never lags behind.
+    const update = () => flushSync(() => setView({ top: element.scrollTop, height: element.clientHeight || Infinity }));
+    setView({ top: element.scrollTop, height: element.clientHeight || Infinity });
     element.addEventListener('scroll', update, { passive: true });
     const observer = new ResizeObserver(update);
     observer.observe(element);
@@ -287,7 +291,8 @@ function Columns({ columns, scrollLast = false, centreFirst = false }) {
     // The chosen person only counts while their card is in view; scrolled
     // away, the blue line stops at the spine instead of at an empty edge.
     const chosenRow = columns[columns.length - 1].items.findIndex((item) => item.id === columns[columns.length - 1].chosen);
-    const inView = chosenRow < 0 || (centre(chosenRow) >= view.top && centre(chosenRow) <= view.top + view.height);
+    // Any part of their card showing counts as in view.
+    const inView = chosenRow < 0 || (centre(chosenRow) + CARD / 2 > view.top && centre(chosenRow) - CARD / 2 < view.top + view.height);
     const last = inView ? columns[columns.length - 1] : { ...columns[columns.length - 1], chosen: null };
     const toRow = last.items.findIndex((item) => item.id === last.chosen);
     const fromY = centre(fromRow);
@@ -320,7 +325,15 @@ function Columns({ columns, scrollLast = false, centreFirst = false }) {
                     (never up to the top edge, and never short of a
                     department lower in the list). Only with the cover in
                     use does it start from the top. */}
-                <Gap left={parent} right={last} part="right" joinFrom={!covered && fromRow >= 0 ? fromY : 0} />
+                {/* This part scrolls, so the join moves down by the scroll to
+                    stay level with the department, which does not. */}
+                <Gap
+                  left={parent}
+                  right={last}
+                  part="right"
+                  joinFrom={!covered && fromRow >= 0 ? fromY + (above ? view.top : 0) : 0}
+                  joinBase={!covered && fromRow >= 0 ? fromY : 0}
+                />
                 <ColumnList column={last} width={width} />
                 {covered && (
                   <div

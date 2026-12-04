@@ -26,7 +26,10 @@ const LEGEND = ['present', 'absent', 'half-day', 'leave', 'holiday', 'weekend'];
 function cellTitle(person, day) {
   const look = LOOK[day.status];
   const parts = [`${person.name}, ${day.weekday} ${Number(day.date.slice(8))}`, day.status === 'holiday' ? day.holiday : look[2]];
-  if (day.leave) parts.push(day.leave.part === 'full' ? day.leave.type : `${day.leave.type}, ${day.leave.part} half`);
+  if (day.leave) {
+    const type = day.leave.type ?? 'Leave';
+    parts.push(day.leave.part === 'full' ? type : `${type}, ${day.leave.part} half`);
+  }
   if (day.firstIn)
     parts.push(`${timeOf(day.firstIn)} to ${day.lastOut ? timeOf(day.lastOut) : day.missingCheckout ? 'no check-out' : 'now'}`);
   if (day.minutes) parts.push(`${hoursText(day.minutes)} hrs`);
@@ -151,7 +154,9 @@ export function AttendanceGrid({ year, month, onMonthChange, department, onDepar
         </div>
       )}
       <p className="border-t border-line px-4 py-2 text-[12px] text-muted">
-        Point at a day for its times. A blue strip is half a day of leave; a white dot is a missing check-out.
+        {data?.full === false
+          ? 'Your department, day by day. A blue strip is half a day of leave.'
+          : 'Point at a day for its times. A blue strip is half a day of leave; a white dot is a missing check-out.'}
       </p>
     </Panel>
   );

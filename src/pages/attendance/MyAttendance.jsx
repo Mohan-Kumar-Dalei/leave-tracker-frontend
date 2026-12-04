@@ -1,20 +1,20 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, LogIn, LogOut } from 'lucide-react';
+import { CalendarClock, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
-import { Button, IconButton, LoadError, LoadingBar, PageHeading, Panel, PanelTitle, RowsSkeleton } from '../../components/ui';
+import { Button, IconButton, LoadError, LoadingBar, PageHeading, RowsSkeleton } from '../../components/ui';
 import { api, toQuery } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
 import { monthLabel } from '../../lib/dates';
 import {
+  ArtPanel,
   AttendanceBadge,
+  AttendanceHero,
+  ON_NAVY,
   RegularizeDialog,
   canRegularize,
   dayLabel,
   hoursText,
-  stopwatch,
   timeOf,
-  useAttendanceStatus,
-  useCheck,
-  useSince,
 } from './attendanceShared';
 
 const shiftMonth = (month, by) => {
@@ -22,54 +22,6 @@ const shiftMonth = (month, by) => {
   const date = new Date(Date.UTC(year, number - 1 + by, 1));
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
 };
-
-// Today: check in or out with a big button, the time since the first
-// check-in, and each check-in and check-out so far.
-function TodayCard() {
-  const { data: status } = useAttendanceStatus();
-  const check = useCheck();
-  const sessions = status?.record?.sessions ?? [];
-  const seconds = useSince(status?.checkedIn ? sessions[0]?.in : null, status);
-  if (!status) return <Panel className="h-56 animate-pulse" />;
-  const inside = status.checkedIn;
-  return (
-    <Panel>
-      <PanelTitle>Today</PanelTitle>
-      <div className="flex flex-col items-center gap-3 px-5 py-6 text-center">
-        <p className="font-mono text-4xl font-semibold tabular-nums">{inside ? stopwatch(seconds) : hoursText(status.minutes)}</p>
-        <p className="text-[13px] text-muted">
-          {inside
-            ? `Checked in at ${timeOf(sessions[0]?.in)}`
-            : sessions.length
-              ? `Hours today (shift ${status.shift.start} to ${status.shift.end})`
-              : `Shift ${status.shift.start} to ${status.shift.end}`}
-        </p>
-        <Button
-          variant={inside ? 'danger' : 'primary'}
-          className={`h-11! min-w-44 rounded-full! ${inside ? '' : 'bg-approved! hover:opacity-90'}`}
-          loading={check.isPending}
-          onClick={() => check.mutate(inside ? 'check-out' : 'check-in')}
-        >
-          {inside ? <LogOut className="h-4 w-4" aria-hidden="true" /> : <LogIn className="h-4 w-4" aria-hidden="true" />}
-          {inside ? 'Check out' : sessions.length ? 'Check in again' : 'Check in'}
-        </Button>
-      </div>
-      {sessions.length > 0 && (
-        <ul className="divide-y divide-line border-t border-line text-sm">
-          {sessions.map((session, index) => (
-            <li key={session.in} className="flex items-center justify-between px-5 py-2">
-              <span className="text-muted">#{index + 1}</span>
-              <span className="tabular-nums">
-                {timeOf(session.in)} <span className="text-muted">→</span>{' '}
-                {session.out ? timeOf(session.out) : <span className="text-approved">now</span>}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Panel>
-  );
-}
 
 function Tile({ label, value, tone = '' }) {
   return (
@@ -166,8 +118,22 @@ export function MonthSummary({ data, compact = false }) {
   );
 }
 
+// The month's days, counted for the banner's ring.
+function monthParts(data) {
+  const gone = data.days.filter((day) => day.date <= data.today);
+  const count = (...statuses) => gone.filter((day) => statuses.includes(day.status)).length;
+  return [
+    { label: 'Present', value: count('present', 'checked-out', 'checked-in'), colour: ON_NAVY.present },
+    { label: 'Half day', value: count('half-day'), colour: ON_NAVY.half },
+    { label: 'Absent', value: count('absent'), colour: ON_NAVY.absent },
+    { label: 'Leave', value: count('leave'), colour: ON_NAVY.leave },
+  ];
+}
+
 export default function MyAttendance() {
+  const { user } = useAuth();
   const [month, setMonth] = useState(null);
+  // A day of the month to put right, or 'pick' to choose any day.
   const [regularizing, setRegularizing] = useState(null);
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['attendance', 'month', month],
@@ -179,34 +145,57 @@ export default function MyAttendance() {
   if (isError) return <LoadError error={error} onRetry={refetch} />;
   const [year, number] = data.month.split('-').map(Number);
   const thisMonth = data.today.slice(0, 7);
+  const parts = monthParts(data);
+  const firstName = (data.user?.name ?? user?.name ?? '').split(' ')[0];
+  const todayRow = data.days.find((day) => day.date === data.today);
 
   return (
     <div className="space-y-4">
-      <PageHeading title="My attendance">
-        Check in when you start and out when you leave. Forgot one? Regularize the day, up to {data.regularization.limit} times a month.
+      <PageHeading
+        title="My attendance"
+        actions={
+          <Button onClick={() => setRegularizing('pick')}>
+            <CalendarClock className="h-4 w-4" aria-hidden="true" />
+            Regularize a day
+          </Button>
+        }
+      >
+        Check in and out from your profile on Home. Forgot one? Regularize the day, up to {data.regularization.limit} times a month.
       </PageHeading>
-      <div className="grid items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-        <TodayCard />
-        <div className="min-w-0 space-y-4">
-          <MonthSummary data={data} />
-          <Panel>
-            <LoadingBar show={isFetching} />
-            <div className="flex items-center gap-1 border-b border-line px-3 py-2 sm:px-4">
-              <IconButton label="Previous month" onClick={() => setMonth(shiftMonth(data.month, -1))}>
-                <ChevronLeft className="h-4 w-4" />
-              </IconButton>
-              <h2 className="min-w-36 text-center text-sm font-semibold">{monthLabel(year, number - 1)}</h2>
-              <IconButton label="Next month" disabled={data.month >= thisMonth} onClick={() => setMonth(shiftMonth(data.month, 1))}>
-                <ChevronRight className="h-4 w-4" />
-              </IconButton>
-            </div>
-            <MonthDays data={data} onRegularize={setRegularizing} />
-          </Panel>
-        </div>
-      </div>
+
+      <AttendanceHero
+        eyebrow={monthLabel(year, number - 1)}
+        title={firstName ? `Hello, ${firstName}` : 'Your month'}
+        middle={data.summary.present}
+        middleLabel="present"
+        parts={parts}
+        facts={[
+          ['hours worked', hoursText(data.summary.minutes)],
+          ['regularizations left', `${data.regularization.left}/${data.regularization.limit}`],
+          ...(data.month === thisMonth && todayRow?.firstIn ? [['in today at', timeOf(todayRow.firstIn)]] : []),
+        ]}
+      />
+
+      <ArtPanel
+        title="Day by day"
+        actions={
+          <div className="ml-auto flex items-center gap-1">
+            <IconButton label="Previous month" onClick={() => setMonth(shiftMonth(data.month, -1))}>
+              <ChevronLeft className="h-4 w-4" />
+            </IconButton>
+            <span className="min-w-32 text-center text-sm font-medium">{monthLabel(year, number - 1)}</span>
+            <IconButton label="Next month" disabled={data.month >= thisMonth} onClick={() => setMonth(shiftMonth(data.month, 1))}>
+              <ChevronRight className="h-4 w-4" />
+            </IconButton>
+          </div>
+        }
+      >
+        <LoadingBar show={isFetching} />
+        <MonthDays data={data} onRegularize={setRegularizing} />
+      </ArtPanel>
       {regularizing && (
         <RegularizeDialog
-          day={regularizing}
+          day={regularizing === 'pick' ? null : regularizing}
           left={data.regularization.left}
           limit={data.regularization.limit}
           onClose={() => setRegularizing(null)}

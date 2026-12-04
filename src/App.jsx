@@ -54,6 +54,7 @@ const PAGES = {
   employee: [
     ['', Summary],
     ['requests', MyRequests],
+    ['calendar', TeamCalendar],
     ['totals', LeaveTotalsPage],
     ['department', Team],
     ['profile', Profile],

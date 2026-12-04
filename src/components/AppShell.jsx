@@ -12,7 +12,6 @@ import { preloadPages } from '../lib/pageLoaders';
 import { prefetchPage } from '../lib/prefetch';
 import { askForLocation } from '../lib/deviceLocation';
 import { setTheme, useTheme } from '../lib/theme';
-import { CheckInButton } from '../pages/attendance/attendanceShared';
 import { NotificationBell } from './NotificationBell';
 import { Avatar } from './ProfilePhoto';
 import { IconButton } from './ui';
@@ -518,7 +517,6 @@ export function AppShell() {
             <Logo />
           </Link>
           <div className="flex items-center gap-1.5">
-            <CheckInButton compact />
             <ThemeSwitch />
             <NotificationBell />
             <UserMenu user={user} onSignOut={signOut} />
@@ -527,7 +525,6 @@ export function AppShell() {
         <div className="flex h-11 items-stretch justify-between gap-3 px-2 sm:px-4 lg:h-14 lg:px-6">
           <SectionTabs key={current.label} section={current} home={home} badge={badge} onWarm={warm} />
           <div className="hidden items-center gap-1.5 lg:flex">
-            <CheckInButton />
             <ThemeSwitch />
             <NotificationBell />
             <UserMenu user={user} onSignOut={signOut} />

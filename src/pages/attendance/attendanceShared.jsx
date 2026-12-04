@@ -111,38 +111,6 @@ export function useCheck() {
   });
 }
 
-// The check-in button in the top bar, as in Zoho People: green "Check in",
-// or red "Check out" with the time since the day's first check-in.
-export function CheckInButton({ compact = false }) {
-  const { data: status } = useAttendanceStatus();
-  const check = useCheck();
-  const first = status?.record?.sessions?.[0]?.in ?? null;
-  const seconds = useSince(status?.checkedIn ? first : null, status);
-  if (!status) return null;
-  const inside = status.checkedIn;
-  return (
-    <button
-      type="button"
-      disabled={check.isPending}
-      onClick={() => check.mutate(inside ? 'check-out' : 'check-in')}
-      title={inside ? `Checked in at ${timeOf(first)}` : 'Check in for today'}
-      className={`inline-flex h-9 items-center gap-2 rounded-lg px-3 text-[13px] font-semibold text-white shadow-card transition-[background-color,opacity] disabled:opacity-70 ${
-        inside ? 'bg-rejected hover:opacity-90' : 'bg-approved hover:opacity-90'
-      }`}
-    >
-      {inside ? <LogOut className="h-4 w-4" aria-hidden="true" /> : <LogIn className="h-4 w-4" aria-hidden="true" />}
-      {inside ? (
-        <>
-          {!compact && <span>Check out</span>}
-          <span className="font-mono tabular-nums">{stopwatch(seconds)}</span>
-        </>
-      ) : (
-        <span>Check in</span>
-      )}
-    </button>
-  );
-}
-
 // A request to put a day right: the check-in and check-out it should have,
 // and why. Sent to whoever decides the person's leave.
 export function RegularizeDialog({ day, left, limit, onClose }) {

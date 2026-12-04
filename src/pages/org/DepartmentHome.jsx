@@ -547,7 +547,8 @@ export default function DepartmentHome() {
               and scrolls. The team on the right is as tall as the left side and
               scrolls inside, so a long team never makes the page longer. */}
           <Reveal className="flex flex-col gap-4 [&>*]:shrink-0">
-            <WorkTrackerSwitch id={id} on={Boolean(data.department.workTracker)} />
+            {/* Only where the work tracker may be used (Content Integration). */}
+            {data.department.workTrackerAllowed && <WorkTrackerSwitch id={id} on={Boolean(data.department.workTracker)} />}
             {data.you.canInviteAssistant && <InviteAssistant id={id} pending={data.assistantInvite} />}
             <InviteTeam id={id} joinLink={data.joinLink} />
             <Requests id={id} requests={data.requests} />

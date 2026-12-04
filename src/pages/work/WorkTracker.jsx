@@ -8,6 +8,8 @@ import {
   Download,
   FileText,
   ExternalLink,
+  Eye,
+  Lock,
   MessageSquare,
   MessageSquarePlus,
   MoreHorizontal,
@@ -1648,6 +1650,56 @@ function DepartmentsOverview({ items, current, onPick }) {
   );
 }
 
+// The assistant manager's switch. Public (the default): HR and the managers
+// see the department's work too. Private: only the department itself does.
+// Other departments never see it either way.
+function VisibilitySwitch({ department, visibility }) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const change = useMutation({
+    mutationFn: (keep) => api.patch('/work/visibility', { department, private: keep }),
+    onSuccess: (_data, keep) => {
+      queryClient.invalidateQueries({ queryKey: ['work'] });
+      toast.success(
+        keep ? 'Work is private' : 'Work is public',
+        keep ? 'Only this department sees its work now.' : "HR and the managers can see this department's work again.",
+      );
+    },
+    onError: (error) => toast.error("Couldn't change it", error.message),
+  });
+  const options = [
+    [false, 'Public', Eye, "HR and the managers see this department's work too"],
+    [true, 'Private', Lock, 'Only this department sees its work'],
+  ];
+  return (
+    <span
+      role="group"
+      aria-label="Who sees the work"
+      className="inline-flex h-10 overflow-hidden rounded-lg border border-line bg-surface text-sm font-medium"
+    >
+      {options.map(([value, label, Icon, title], index) => {
+        const on = visibility.private === value;
+        return (
+          <button
+            key={label}
+            type="button"
+            title={title}
+            aria-pressed={on}
+            disabled={change.isPending || on}
+            onClick={() => change.mutate(value)}
+            className={`inline-flex items-center gap-1.5 px-3 transition-colors ${index ? 'border-l border-line' : ''} ${
+              on ? (value ? 'bg-accent-soft text-accent' : 'bg-approved-soft text-approved') : 'text-muted hover:bg-sunken hover:text-ink'
+            } disabled:cursor-default`}
+          >
+            <Icon className="h-4 w-4" aria-hidden="true" />
+            {label}
+          </button>
+        );
+      })}
+    </span>
+  );
+}
+
 // The page's less used actions, behind one button: work types, row order
 // and the exports. Closes on a pick, a click outside or Escape.
 function MoreMenu({ items }) {
@@ -1752,6 +1804,18 @@ export default function WorkTracker() {
   const reading = readingKey ? { title: readingKey.title, list: notes[`${readingKey.user}|${readingKey.date}`] ?? [] } : null;
 
   if (isPending) return <RowsSkeleton rows={8} />;
+  // Nothing to open (every department keeps its work private from HR and
+  // the managers): the tab stays, and says so.
+  if (isError && error?.status === 403) {
+    return (
+      <div>
+        <PageHeading title="Work tracker">Daily targets and what everyone achieved, department by department.</PageHeading>
+        <Panel>
+          <Empty title="No work to show">{error.message}</Empty>
+        </Panel>
+      </div>
+    );
+  }
   if (isError) return <LoadError error={error} onRetry={refetch} />;
 
   const me = sheet.people.find((person) => person.id === user.id);
@@ -1777,6 +1841,7 @@ export default function WorkTracker() {
           title="Work tracker"
           actions={
             <>
+              {sheet.visibility?.canChange && <VisibilitySwitch department={sheet.department} visibility={sheet.visibility} />}
               {sheet.canLead && (
                 <Button onClick={() => setSetting(true)}>
                   <Target className="h-4 w-4" aria-hidden="true" />

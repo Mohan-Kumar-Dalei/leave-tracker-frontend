@@ -580,7 +580,7 @@ function DayNoteForm({ person, day, note = null, tasks = [], onDone }) {
   const [text, setText] = useState(note?.text ?? '');
   const [problem, setProblem] = useState('');
   // The team's comma separated way: a name and its count at the end.
-  const example = ['Fixed 38', 'Working fine 12', ...(tasks[1] ? [`${tasks[1]} 25`] : [])].join(', ');
+  const example = 'Fixed 38, Working fine 12, Highlight to tech team 5';
   const save = useMutation({
     mutationFn: () => api.put('/work/day-note', { user: person.id, date: day.date, text: text.trim() }),
     onSuccess: () => {

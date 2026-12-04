@@ -608,7 +608,7 @@ function DayNoteForm({ person, day, notes = [], onDone }) {
         onKeyDown={(event) => {
           if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) submit();
         }}
-        placeholder="Comma separated, like Site down, Feed moved, Login needed"
+        placeholder="Comma separated, like Fixed, Working fine"
         className={`${inputClass(Boolean(problem))} h-auto! resize-y py-2`}
       />
       <p className="mt-1.5 text-[13px] text-muted">One comment for all your work this day. Put a comma between points.</p>

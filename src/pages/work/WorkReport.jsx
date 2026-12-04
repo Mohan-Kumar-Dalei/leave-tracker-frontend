@@ -42,7 +42,7 @@ export function outcomesOf(entries) {
 
 // The custom comments people wrote for their days ({ notes: [...] } each),
 // by point, most used first, otherwise in the order written:
-// "Site down (3), Feed moved".
+// "Fixed (3), Working fine".
 export function notesOf(items) {
   const totals = new Map();
   for (const item of items) {

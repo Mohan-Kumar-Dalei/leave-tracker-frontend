@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarCheck, ChevronsUpDown, Clock3, House, LogOut, Menu, Moon, Network, Settings2, Sun, Target, UserRound, Users } from 'lucide-react';
+import { CalendarCheck, ChevronsUpDown, Clock3, Fingerprint, House, LogOut, Menu, Moon, Network, Settings2, Sun, Target, UserRound, Users } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useLiveUpdates } from '../hooks/useLiveUpdates';
@@ -12,6 +12,7 @@ import { preloadPages } from '../lib/pageLoaders';
 import { prefetchPage } from '../lib/prefetch';
 import { askForLocation } from '../lib/deviceLocation';
 import { setTheme, useTheme } from '../lib/theme';
+import { CheckInButton } from '../pages/attendance/attendanceShared';
 import { NotificationBell } from './NotificationBell';
 import { Avatar } from './ProfilePhoto';
 import { IconButton } from './ui';
@@ -40,6 +41,25 @@ const timeSection = (staff) => ({
   ],
 });
 
+// Attendance, like Zoho People's: check in and out, and put a missed one
+// right; whoever runs a department also sees the team and approves.
+const attendanceSection = (staff) => ({
+  key: 'attendance',
+  label: 'Attendance',
+  short: 'Check-in',
+  icon: Fingerprint,
+  items: [
+    { to: 'attendance', label: 'My attendance', end: true },
+    { to: 'attendance/regularizations', label: 'Regularizations' },
+    ...(staff
+      ? [
+          { to: 'attendance/team', label: 'Team attendance' },
+          { to: 'attendance/approvals', label: 'Approvals' },
+        ]
+      : []),
+  ],
+});
+
 // The menu, Zoho style: a dark rail on the left with a few sections, and the
 // section's pages as tabs along the top. `to` is the page under the person's
 // own address (lib/home.js), '' being the page it opens on.
@@ -57,6 +77,7 @@ const EMPLOYEE_SECTIONS = [
   },
   WORK_SECTION,
   timeSection(false),
+  attendanceSection(false),
   { key: 'people', label: 'Department', short: 'Team', icon: Network, items: [{ to: 'department', label: 'Department' }] },
   { key: 'me', label: 'Profile', icon: UserRound, items: [{ to: 'profile', label: 'Profile' }] },
 ];
@@ -101,6 +122,7 @@ function staffSections({ manager, myDepartment }) {
     LEAVE_SECTION,
     WORK_SECTION,
     timeSection(true),
+    attendanceSection(true),
     {
       key: 'people',
       label: 'People',
@@ -129,6 +151,7 @@ const HR_SECTIONS = [
   },
   LEAVE_SECTION,
   timeSection(true),
+  attendanceSection(true),
   {
     key: 'people',
     label: 'People',
@@ -495,6 +518,7 @@ export function AppShell() {
             <Logo />
           </Link>
           <div className="flex items-center gap-1.5">
+            <CheckInButton compact />
             <ThemeSwitch />
             <NotificationBell />
             <UserMenu user={user} onSignOut={signOut} />
@@ -503,6 +527,7 @@ export function AppShell() {
         <div className="flex h-11 items-stretch justify-between gap-3 px-2 sm:px-4 lg:h-14 lg:px-6">
           <SectionTabs key={current.label} section={current} home={home} badge={badge} onWarm={warm} />
           <div className="hidden items-center gap-1.5 lg:flex">
+            <CheckInButton />
             <ThemeSwitch />
             <NotificationBell />
             <UserMenu user={user} onSignOut={signOut} />
@@ -519,7 +544,8 @@ export function AppShell() {
         aria-label="Sections"
         className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
-        {sections.map((section) => {
+        {/* Profile is in the account menu, so the bar keeps room for the rest. */}
+        {sections.filter((section) => section.key !== 'me').map((section) => {
           const active = section.key === current.key;
           return (
             <Link

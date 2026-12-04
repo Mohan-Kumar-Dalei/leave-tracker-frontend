@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { positionOf } from '../lib/home';
 import { ProfileCheckIn } from '../pages/attendance/attendanceShared';
@@ -9,7 +8,6 @@ import { DancingBuddy } from './DancingBuddy';
 import { AllMembers, DayTag, MemberProfile, MemberRow, leaveFirst, leaveNow, useHalfDayClock, useTeam } from './TeamPeople';
 import { SkyBanner } from './SkyBanner';
 import { Panel } from './ui';
-import { useAppPath } from '../hooks/useAppPath';
 
 // The column at the side of the home page: who you are, who you report to,
 // and the people in your department with who is on leave today.
@@ -62,7 +60,6 @@ function WeekendNote({ today }) {
 }
 
 function ProfileCard({ me, onOpen, weekend = false }) {
-  const appPath = useAppPath();
   const [wave] = useState(() => firstLookThisSignIn(me.id));
   return (
     <Panel className="overflow-hidden text-center">
@@ -80,9 +77,6 @@ function ProfileCard({ me, onOpen, weekend = false }) {
           </div>
         )}
         <ProfileCheckIn />
-        <Link to={appPath('/profile')} className="mt-3 inline-block text-[13px] font-medium text-accent hover:underline">
-          Edit profile
-        </Link>
       </div>
     </Panel>
   );

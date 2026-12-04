@@ -126,7 +126,7 @@ export function CheckInButton({ compact = false }) {
       disabled={check.isPending}
       onClick={() => check.mutate(inside ? 'check-out' : 'check-in')}
       title={inside ? `Checked in at ${timeOf(first)}` : 'Check in for today'}
-      className={`inline-flex h-9 items-center gap-2 rounded-full px-3 text-[13px] font-semibold text-white shadow-card transition-[background-color,opacity] disabled:opacity-70 ${
+      className={`inline-flex h-9 items-center gap-2 rounded-lg px-3 text-[13px] font-semibold text-white shadow-card transition-[background-color,opacity] disabled:opacity-70 ${
         inside ? 'bg-rejected hover:opacity-90' : 'bg-approved hover:opacity-90'
       }`}
     >
@@ -264,11 +264,11 @@ export function ProfileCheckIn() {
   const check = useCheck();
   const sessions = status?.record?.sessions ?? [];
   const seconds = useSince(status?.checkedIn ? sessions[0]?.in : null, status);
-  if (!status) return <div className="mx-auto mt-3 h-[76px] w-full animate-pulse rounded-xl bg-sunken" />;
+  if (!status) return <div className="mx-auto mt-3 h-[84px] w-full animate-pulse rounded-lg bg-sunken" />;
   const inside = status.checkedIn;
   const shown = inside ? stopwatch(seconds) : `${hoursText(status.minutes)}:00`;
   return (
-    <div className="mt-3 rounded-xl border border-line bg-bg/60 px-3 py-2.5">
+    <div className="mt-3">
       <p className="font-mono text-xl font-semibold tabular-nums">{shown}</p>
       <p className="text-[12px] text-muted">
         {inside
@@ -281,7 +281,7 @@ export function ProfileCheckIn() {
         type="button"
         disabled={check.isPending}
         onClick={() => check.mutate(inside ? 'check-out' : 'check-in')}
-        className={`mt-2 inline-flex h-9 w-full items-center justify-center gap-2 rounded-full text-[13px] font-semibold text-white shadow-card transition-opacity hover:opacity-90 disabled:opacity-70 ${
+        className={`mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg text-[13px] font-semibold text-white shadow-card transition-opacity hover:opacity-90 disabled:opacity-70 ${
           inside ? 'bg-rejected' : 'bg-approved'
         }`}
       >

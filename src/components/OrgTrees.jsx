@@ -1,5 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Avatar } from './ProfilePhoto';
 
 // Two org views in the style of Zoho People, laid out left to right in
@@ -189,13 +188,14 @@ function Gap({ left, right, part = 'all', joinFrom = 0, joinBase = joinFrom, lef
                   pathLength="1"
                   className="tree-draw tree-draw-late"
                 />
-                {/* A small light travelling along the chosen line. */}
+                {/* A soft glow travelling along the chosen line (a white one
+                    read as a break in the line). */}
                 <path
                   key={`flow-${joinY}-${ys[to]}`}
                   d={`M${SPINE} ${joinY} V${ys[to]} H${GAP}`}
-                  stroke="white"
-                  strokeOpacity="0.85"
-                  strokeWidth="2"
+                  stroke="var(--color-accent)"
+                  strokeOpacity="0.35"
+                  strokeWidth="5"
                   fill="none"
                   strokeLinecap="round"
                   pathLength="1"
@@ -266,47 +266,47 @@ function Columns({ columns, scrollLast = false, centreFirst = false }) {
   const split = scrollLast && columns.length > 1;
   const trailing = !split && columns[columns.length - 1]?.items.some((item) => item.count > 0) ? 1 : 0;
   const [box, width] = useColumnWidth(columns.length, columns.length - 1 + trailing, split ? 14 : 0);
-  // Which part of the scrolling column is in view, so a chosen person
-  // scrolled out of sight does not leave a line running off its edge.
   const scroller = useRef(null);
-  const [view, setView] = useState({ top: 0, height: Infinity });
-  useEffect(() => {
+  const chosenLine = useRef(null);
+  const before = split ? columns.slice(0, -1) : [];
+  const parent = before[before.length - 1];
+  const last = columns[columns.length - 1];
+  const fromRow = split ? parent.items.findIndex((item) => item.id === parent.chosen) : -1;
+  const toRow = split ? last.items.findIndex((item) => item.id === last.chosen) : -1;
+  // The blue line from the chosen department to the chosen person, over the
+  // scrolling column. Its shape is set straight on the path on every scroll,
+  // so it never lags behind or starts drawing again: the department stays
+  // put, the person moves with the scroll. A person scrolled out of sight
+  // leaves the line at the spine; one partly in sight is joined at the edge.
+  useLayoutEffect(() => {
     const element = scroller.current;
-    if (!element) return undefined;
-    // Drawn in the same frame as the scroll, so the line never lags behind.
-    const update = () => flushSync(() => setView({ top: element.scrollTop, height: element.clientHeight || Infinity }));
-    setView({ top: element.scrollTop, height: element.clientHeight || Infinity });
-    element.addEventListener('scroll', update, { passive: true });
-    const observer = new ResizeObserver(update);
+    const line = chosenLine.current;
+    if (!split || !element || !line) return undefined;
+    const draw = () => {
+      const top = element.scrollTop;
+      const height = element.clientHeight || Infinity;
+      const at = centre(toRow) - top;
+      const shown = fromRow >= 0 && toRow >= 0 && at + CARD / 2 > 0 && at - CARD / 2 < height;
+      const y = Math.min(Math.max(at, 1), height - 1);
+      const d = shown ? `M${SPINE} ${centre(fromRow)} V${y} H${GAP}` : '';
+      for (const path of line.querySelectorAll('path')) path.setAttribute('d', d || 'M0 0');
+      line.style.visibility = shown ? 'visible' : 'hidden';
+    };
+    draw();
+    element.addEventListener('scroll', draw, { passive: true });
+    const observer = new ResizeObserver(draw);
     observer.observe(element);
     return () => {
-      element.removeEventListener('scroll', update);
+      element.removeEventListener('scroll', draw);
       observer.disconnect();
     };
-  }, [split]);
+  }, [split, fromRow, toRow]);
+
   if (split) {
-    const before = columns.slice(0, -1);
-    const parent = before[before.length - 1];
-    const fromRow = parent.items.findIndex((item) => item.id === parent.chosen);
-    // The chosen person only counts while their card is in view; scrolled
-    // away, the blue line stops at the spine instead of at an empty edge.
-    const chosenRow = columns[columns.length - 1].items.findIndex((item) => item.id === columns[columns.length - 1].chosen);
-    // Any part of their card showing counts as in view.
-    const inView = chosenRow < 0 || (centre(chosenRow) + CARD / 2 > view.top && centre(chosenRow) - CARD / 2 < view.top + view.height);
-    const last = inView ? columns[columns.length - 1] : { ...columns[columns.length - 1], chosen: null };
-    const toRow = last.items.findIndex((item) => item.id === last.chosen);
     const fromY = centre(fromRow);
-    // The blue line in the scrolling column runs from its top down to the
-    // chosen person. A thin cover sticks to the top of the column above the
-    // department's row and hides the part of that line which would show above
-    // the department. Once the chosen person scrolls up past the department
-    // row, the cover is pushed up with them, so the line runs from the
-    // department up to them. CSS alone does this, so nothing lags the scroll.
-    // The chosen person higher than the department (e.g. the manager at the
-    // top of a department lower in the list): the line goes from the
-    // department's level straight up to them, with no cover or still part.
-    const above = fromRow >= 0 && toRow >= 0 && centre(toRow) < fromY;
-    const covered = fromRow >= 0 && toRow >= 0 && centre(toRow) > fromY;
+    // The column's own lines (grey) scroll with it; the blue way to the
+    // chosen person is drawn over it, in `chosenLine`.
+    const plain = { ...last, chosen: null };
     return (
       <div ref={box} className="overflow-x-auto rounded-xl border border-line bg-surface p-4 shadow-card">
         <div className="flex w-max items-start">
@@ -320,43 +320,31 @@ function Columns({ columns, scrollLast = false, centreFirst = false }) {
             <Gap left={parent} right={last} part="left" />
             <div ref={scroller} className="pr-1 lg:max-h-[calc(100dvh-307px)] lg:min-h-72 lg:overflow-y-auto lg:overscroll-contain">
               <div className="relative flex items-start">
-                {/* The line on this side starts level with the chosen
-                    department, so the spine runs from there to the people
-                    (never up to the top edge, and never short of a
-                    department lower in the list). Only with the cover in
-                    use does it start from the top. */}
-                {/* This part scrolls, so the join moves down by the scroll to
-                    stay level with the department, which does not. */}
-                <Gap
-                  left={parent}
-                  right={last}
-                  part="right"
-                  joinFrom={!covered && fromRow >= 0 ? fromY + (above ? view.top : 0) : 0}
-                  joinBase={!covered && fromRow >= 0 ? fromY : 0}
-                />
+                {/* The grey spine reaches the department's level too, when
+                    it sits lower than the last person. */}
+                <Gap left={parent} right={plain} part="right" joinFrom={fromRow >= 0 ? fromY : 0} />
                 <ColumnList column={last} width={width} />
-                {covered && (
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute left-0 top-0 w-[3px]"
-                    style={{ height: Math.max(centre(toRow) - 2, 0) }}
-                  >
-                    <div className="sticky top-0 z-20 bg-surface" style={{ height: fromY - 1 }}>
-                      <span className="absolute bottom-0 left-[0.25px] w-[1.5px] bg-line" style={{ top: centre(0) }} />
-                    </div>
-                  </div>
-                )}
               </div>
             </div>
-            {/* The still part: from the department up to the top of the
-                column, for when the chosen person has scrolled up past it.
-                It sits over the column's lines but under the cover, which
-                hides it while the chosen person is lower down. */}
-            {covered && (
-              <svg aria-hidden="true" width={SPINE + 2} height={fromY + 2} className="pointer-events-none absolute left-0 top-0 z-10">
-                <path d={`M${SPINE} ${fromY} V0`} stroke="var(--color-accent)" strokeWidth="2" fill="none" />
-              </svg>
-            )}
+            <svg
+              ref={chosenLine}
+              key={`${fromRow}-${toRow}`}
+              aria-hidden="true"
+              width={GAP + 2}
+              className="pointer-events-none absolute left-0 top-0 z-10 h-full overflow-visible"
+              style={{ visibility: 'hidden' }}
+            >
+              <path stroke="var(--color-accent)" strokeWidth="2" fill="none" strokeLinejoin="round" pathLength="1" className="tree-draw tree-draw-late" />
+              <path
+                stroke="var(--color-accent)"
+                strokeOpacity="0.35"
+                strokeWidth="5"
+                fill="none"
+                strokeLinecap="round"
+                pathLength="1"
+                className="tree-flow"
+              />
+            </svg>
           </div>
         </div>
       </div>

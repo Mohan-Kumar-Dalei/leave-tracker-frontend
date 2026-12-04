@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useAuth } from '../lib/auth';
 import { positionOf } from '../lib/home';
-import { ProfileCheckIn } from '../pages/attendance/attendanceShared';
+import { ProfileCheckIn, usePresence } from '../pages/attendance/attendanceShared';
 import { PhotoAvatar } from './ProfilePhoto';
 import { Sun } from 'lucide-react';
 import { DancingBuddy } from './DancingBuddy';
@@ -82,11 +82,11 @@ function ProfileCard({ me, onOpen, weekend = false }) {
   );
 }
 
-function ReportingTo({ manager, onOpen, weekend = false }) {
+function ReportingTo({ manager, onOpen, weekend = false, presence }) {
   return (
     <Panel className="p-2">
       <p className="px-2 pt-1 text-xs font-medium uppercase tracking-wide text-muted">Reporting to</p>
-      <MemberRow member={manager} onOpen={onOpen} shortTag weekend={weekend} />
+      <MemberRow member={manager} onOpen={onOpen} shortTag weekend={weekend} presence={presence} />
     </Panel>
   );
 }
@@ -94,6 +94,8 @@ function ReportingTo({ manager, onOpen, weekend = false }) {
 export function HomeSidebar({ show = 3 }) {
   const { user } = useAuth();
   const { data } = useTeam();
+  // Who has checked in, checked out or is yet to, today.
+  const here = usePresence().data?.presence ?? {};
   const [open, setOpen] = useState(null);
   const [all, setAll] = useState(false);
   // The "on leave today" count and order change when a half day ends.
@@ -159,7 +161,7 @@ export function HomeSidebar({ show = 3 }) {
   return (
     <div className="flex flex-col gap-4 lg:h-full">
       <ProfileCard me={me} onOpen={setOpen} weekend={weekend} />
-      {manager && <ReportingTo manager={manager} onOpen={setOpen} weekend={weekend} />}
+      {manager && <ReportingTo manager={manager} onOpen={setOpen} weekend={weekend} presence={here[manager.id]} />}
 
       <Panel className="lg:flex lg:flex-1 lg:flex-col">
         <div className="px-4 pb-1 pt-3">
@@ -176,7 +178,7 @@ export function HomeSidebar({ show = 3 }) {
           <ul className="divide-y divide-line px-2 pb-1 lg:absolute lg:inset-x-0 lg:top-0">
             {others.map((member, index) => (
               <li key={member.id} aria-hidden={index >= fit || undefined} className={index >= fit ? 'max-lg:hidden lg:invisible' : ''}>
-                <MemberRow member={member} onOpen={setOpen} shortTag weekend={weekend} />
+                <MemberRow member={member} onOpen={setOpen} shortTag weekend={weekend} presence={here[member.id]} />
               </li>
             ))}
           </ul>
@@ -196,6 +198,7 @@ export function HomeSidebar({ show = 3 }) {
         <AllMembers
           members={others}
           weekend={weekend}
+          presence={here}
           onClose={() => setAll(false)}
           onOpen={(member) => {
             setAll(false);

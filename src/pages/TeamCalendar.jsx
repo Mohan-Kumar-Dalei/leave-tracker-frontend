@@ -23,7 +23,7 @@ export default function TeamCalendar() {
       <div className="space-y-4">
         <StickyTop>
           <PageHeading title="Team calendar" actions={switcher}>
-            Present in green, absent in red, leave in blue, for every day of the month.
+            Who was present, on a half day, absent or on leave, day by day.
           </PageHeading>
         </StickyTop>
         <AttendanceGrid

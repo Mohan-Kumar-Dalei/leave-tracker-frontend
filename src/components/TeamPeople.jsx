@@ -7,6 +7,7 @@ import { slashDate } from '../lib/dates';
 import { MandalaCorner } from './MandalaCorner';
 import { Avatar, PhotoAvatar } from './ProfilePhoto';
 import { Dialog } from './ui';
+import { PresenceTag } from '../pages/attendance/attendanceShared';
 
 // The team as people see it: photo, ID and name, how to reach them, and who
 // is on leave today. Leave Without Pay shows in red with its dates; any other
@@ -96,7 +97,8 @@ export function DayTag({ leave, weekend = false, short = false, className = '' }
 export const leaveFirst = (members) =>
   [...members].sort((a, b) => Number(Boolean(leaveNow(b.leave))) - Number(Boolean(leaveNow(a.leave))) || a.name.localeCompare(b.name));
 
-export function MemberRow({ member, onOpen, detail = 'leave', shortTag = false, weekend = false }) {
+// `presence` is today's In, Out or Yet to check in, when it is known.
+export function MemberRow({ member, onOpen, detail = 'leave', shortTag = false, weekend = false, presence }) {
   return (
     <button
       type="button"
@@ -115,11 +117,14 @@ export function MemberRow({ member, onOpen, detail = 'leave', shortTag = false, 
             </>
           )}
         </span>
-        {detail === 'phone' ? (
-          member.phone && <span className="block truncate text-[13px] tabular-nums text-muted">{member.phone}</span>
-        ) : (
-          <span className="block truncate text-[13px] text-muted">{member.designation}</span>
-        )}
+        <span className="flex min-w-0 items-center gap-2">
+          {detail === 'phone' ? (
+            member.phone && <span className="min-w-0 flex-1 truncate text-[13px] tabular-nums text-muted">{member.phone}</span>
+          ) : (
+            <span className="min-w-0 flex-1 truncate text-[13px] text-muted">{member.designation}</span>
+          )}
+          {!weekend && presence && presence !== 'leave' && <PresenceTag word={presence} className="shrink-0 text-[12px]" />}
+        </span>
         <DayTag leave={member.leave} weekend={weekend} short={shortTag} className="mt-1" />
       </span>
     </button>
@@ -239,7 +244,7 @@ export function MemberProfile({ member, onClose }) {
   );
 }
 
-export function AllMembers({ members, onOpen, onClose, weekend = false }) {
+export function AllMembers({ members, onOpen, onClose, weekend = false, presence = {} }) {
   const [query, setQuery] = useState('');
   const shown = useMemo(() => {
     const words = query.trim().toLowerCase();
@@ -264,7 +269,7 @@ export function AllMembers({ members, onOpen, onClose, weekend = false }) {
       <ul className="mt-3 h-[min(420px,50dvh)] divide-y divide-line overflow-y-auto overscroll-contain">
         {shown.map((member) => (
           <li key={member.id}>
-            <MemberRow member={member} onOpen={onOpen} weekend={weekend} />
+            <MemberRow member={member} onOpen={onOpen} weekend={weekend} presence={presence[member.id]} />
           </li>
         ))}
         {shown.length === 0 && <li className="px-2 py-6 text-center text-sm text-muted">Nobody matches that search.</li>}

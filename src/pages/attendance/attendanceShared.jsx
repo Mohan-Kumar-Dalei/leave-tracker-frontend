@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LogIn, LogOut } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { MandalaBackdrop, MandalaCorner } from '../../components/MandalaCorner';
+import { MandalaBackdrop } from '../../components/MandalaCorner';
 import { Button, Dialog, FormError, Spinner, inputClass } from '../../components/ui';
 import { api, toQuery } from '../../lib/api';
 import { shortDate, weekday } from '../../lib/dates';
@@ -34,7 +34,7 @@ const STATUS = {
   weekend: ['Weekend', 'bg-sunken text-muted'],
   'checked-in': ['Checked in', 'bg-approved-soft text-approved'],
   'checked-out': ['Checked out', 'bg-sunken text-ink'],
-  'not-yet': ['Not checked in', 'bg-sunken text-muted'],
+  'not-yet': ['Yet to check in', 'bg-sunken text-muted'],
   upcoming: ['', ''],
   none: ['', ''],
 };
@@ -311,15 +311,17 @@ export const timeOf24 = (iso) =>
   new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: OFFICE_ZONE });
 
 // Check-in on the Home profile card, as Zoho People shows it: the time
-// since the day's first check-in (or the hours so far), and the button.
+// since the day's first check-in (or the hours so far), and the button, a
+// glossy pill that glows green to check in and red to check out.
 export function ProfileCheckIn() {
   const { data: status } = useAttendanceStatus();
   const check = useCheck();
   const sessions = status?.record?.sessions ?? [];
   const seconds = useSince(status?.checkedIn ? sessions[0]?.in : null, status);
-  if (!status) return <div className="mx-auto mt-3 h-[84px] w-full animate-pulse rounded-lg bg-sunken" />;
+  if (!status) return <div className="mx-auto mt-3 h-[92px] w-full animate-pulse rounded-lg bg-sunken" />;
   const inside = status.checkedIn;
   const shown = inside ? stopwatch(seconds) : `${hoursText(status.minutes)}:00`;
+  const colour = inside ? 'var(--color-rejected)' : 'var(--color-approved)';
   return (
     <div className="mt-3">
       <p className="font-mono text-xl font-semibold tabular-nums">{shown}</p>
@@ -334,118 +336,78 @@ export function ProfileCheckIn() {
         type="button"
         disabled={check.isPending}
         onClick={() => check.mutate(inside ? 'check-out' : 'check-in')}
-        className={`mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg text-[13px] font-semibold text-white shadow-card transition-opacity hover:opacity-90 disabled:opacity-70 ${
-          inside ? 'bg-rejected' : 'bg-approved'
-        }`}
+        className="group relative mt-3 inline-flex h-11 w-full items-center justify-center gap-2.5 overflow-hidden rounded-full text-[14px] font-semibold text-white transition-[transform,filter] duration-200 hover:-translate-y-px hover:brightness-110 active:translate-y-0 active:scale-[0.98] disabled:opacity-70 motion-reduce:transition-none"
+        style={{
+          background: `linear-gradient(135deg, color-mix(in oklab, ${colour} 78%, white), ${colour} 55%, color-mix(in oklab, ${colour} 80%, black))`,
+          boxShadow: `0 8px 22px -8px color-mix(in oklab, ${colour} 75%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.35)`,
+        }}
       >
-        {inside ? <LogOut className="h-4 w-4" aria-hidden="true" /> : <LogIn className="h-4 w-4" aria-hidden="true" />}
+        {/* A light that sweeps across on hover. */}
+        <span
+          className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/35 to-transparent transition-transform duration-700 group-hover:translate-x-[300%] motion-reduce:hidden"
+          aria-hidden="true"
+        />
+        <span className="grid h-7 w-7 place-items-center rounded-full bg-white/20 ring-1 ring-white/30" aria-hidden="true">
+          {check.isPending ? <Spinner /> : inside ? <LogOut className="h-4 w-4" /> : <LogIn className="h-4 w-4" />}
+        </span>
         {inside ? 'Check out' : sessions.length ? 'Check in again' : 'Check in'}
       </button>
     </div>
   );
 }
 
-// ----- The dashboard look, as the work tracker's ------------------------------
+// ----- The dashboard look, as the leave tracker's -----------------------------
 
-// Colours that read on the navy banner, by what a day (or a person) was.
-export const ON_NAVY = {
-  present: '#5fd3a0',
-  half: '#f2a93b',
-  absent: '#ff9b8f',
-  leave: '#8fb3ff',
-  waiting: 'rgba(255,255,255,0.55)',
+// A figure on a card, as the leave dashboard draws them: cards sit two to a
+// row (four or six on a wide screen) and each pair shares one mandala,
+// centred on the top edge in the gap between them.
+export function StatCard({ label, value, note, icon: Icon, index, ink, tone = '' }) {
+  const side = index % 2 === 0 ? '-right-[88px]' : '-left-[88px]';
+  return (
+    <div className="relative isolate flex min-h-28 flex-col justify-between overflow-hidden rounded-xl border border-line bg-surface p-4 shadow-card sm:p-5">
+      <MandalaBackdrop className={`-top-[88px] h-44 w-44 ${side} ${ink}`} />
+      <div className="flex items-start justify-between gap-2">
+        <p className="min-w-0 text-sm leading-5 text-muted">{label}</p>
+        {Icon && <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${ink}`} aria-hidden="true" />}
+      </div>
+      {value === undefined ? (
+        <div className="mt-3 h-9 w-14 animate-pulse rounded-lg bg-sunken motion-reduce:animate-none" />
+      ) : (
+        <p className={`mt-3 text-[30px] font-semibold leading-9 tracking-tight tabular-nums ${tone}`}>
+          {value}
+          {note && <span className="ml-1.5 text-sm font-normal tracking-normal text-muted">{note}</span>}
+        </p>
+      )}
+    </div>
+  );
+}
+
+// Who is in right now, for everyone: In, Out, Yet to check in or on leave,
+// by person id. Kept fresh while the page is open.
+export const usePresence = () =>
+  useQuery({
+    queryKey: ['attendance', 'presence'],
+    queryFn: () => api.get('/attendance/presence'),
+    refetchInterval: 60000,
+    refetchOnWindowFocus: true,
+    staleTime: 30000,
+  });
+
+const PRESENCE_LOOK = {
+  in: ['In', 'text-approved', 'bg-approved'],
+  out: ['Out', 'text-rejected', 'bg-rejected'],
+  'not-yet': ['Yet to check in', 'text-muted', 'bg-line'],
+  leave: ['On leave', 'text-accent', 'bg-accent'],
 };
 
-// A ring split into the parts given (present, half day, absent, leave...),
-// each in its colour, over a faint track.
-function PartsRing({ parts, size = 104 }) {
-  const r = size / 2 - 8;
-  const length = 2 * Math.PI * r;
-  const total = parts.reduce((sum, part) => sum + part.value, 0);
-  let before = 0;
+// "In" in green, "Out" in red, as Zoho People shows it beside a colleague.
+export function PresenceTag({ word, className = 'text-[13px]' }) {
+  const look = PRESENCE_LOOK[word];
+  if (!look) return null;
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true" className="shrink-0 -rotate-90">
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="8" />
-      {total > 0 &&
-        parts.map((part) => {
-          const share = part.value / total;
-          const arc = (
-            <circle
-              key={part.label}
-              cx={size / 2}
-              cy={size / 2}
-              r={r}
-              fill="none"
-              stroke={part.colour}
-              strokeWidth="8"
-              strokeDasharray={`${Math.max(0, length * share - (share < 1 ? 2 : 0))} ${length}`}
-              strokeDashoffset={-length * before}
-              className="transition-[stroke-dasharray] duration-700 ease-out"
-            />
-          );
-          before += share;
-          return part.value > 0 ? arc : null;
-        })}
-    </svg>
-  );
-}
-
-// The banner: navy, with the Odisha jhoti mandala in its corners, the ring of
-// the parts, a tile for each part, and a few facts beside them.
-export function AttendanceHero({ eyebrow, title, middle, middleLabel, parts, facts = [] }) {
-  return (
-    <section className="relative isolate overflow-hidden rounded-2xl bg-[linear-gradient(135deg,#1b2654_0%,#141c42_60%,#0f1534_100%)] p-5 text-white shadow-card sm:p-6">
-      <MandalaCorner className="absolute -top-20 -right-16 -z-10 h-64 w-64 text-white opacity-[0.14]" />
-      <MandalaCorner className="absolute -bottom-24 left-[42%] -z-10 h-56 w-56 text-[#f2a93b] opacity-[0.16]" />
-      <MandalaCorner className="absolute -bottom-16 -left-14 -z-10 h-44 w-44 text-white opacity-[0.08]" />
-      <div className="flex flex-wrap items-center gap-5">
-        <div className="relative grid place-items-center">
-          <PartsRing parts={parts} />
-          <span className="absolute text-center">
-            <span className="block text-xl font-semibold tabular-nums">{middle}</span>
-            <span className="block text-[10px] tracking-wide text-white/60 uppercase">{middleLabel}</span>
-          </span>
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-medium tracking-[0.14em] text-[#f5c26b] uppercase">{eyebrow}</p>
-          <h2 className="mt-1 text-xl font-semibold sm:text-2xl">{title}</h2>
-          <dl className="mt-3 grid grid-cols-2 gap-2 sm:max-w-xl sm:grid-cols-4">
-            {parts.map((part) => (
-              <div key={part.label} className="rounded-xl bg-white/[0.07] px-3 py-2 ring-1 ring-white/10 backdrop-blur-sm">
-                <dt className="flex items-center gap-1.5 text-[11px] text-white/60">
-                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: part.colour }} aria-hidden="true" />
-                  {part.label}
-                </dt>
-                <dd className="text-lg font-semibold tabular-nums">{part.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-        {facts.length > 0 && (
-          <ul className="flex w-full flex-wrap gap-2 text-xs sm:w-auto sm:flex-col">
-            {facts.map(([label, value]) => (
-              <li key={label} className="flex items-center gap-2 rounded-full bg-white/[0.07] px-3 py-1.5 ring-1 ring-white/10">
-                <span className="font-semibold tabular-nums">{value}</span>
-                <span className="text-white/70">{label}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </section>
-  );
-}
-
-// A panel with the mandala faintly behind its title.
-export function ArtPanel({ title, actions = null, children, className = '' }) {
-  return (
-    <section className={`relative isolate overflow-hidden rounded-xl border border-line bg-surface shadow-card ${className}`}>
-      <MandalaBackdrop className="-top-24 -right-20 h-48 w-48 text-[#a8650b]" />
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-2.5 sm:px-5">
-        <h3 className="text-sm font-semibold">{title}</h3>
-        {actions}
-      </div>
-      {children}
-    </section>
+    <span className={`inline-flex items-center gap-1.5 font-medium ${look[1]} ${className}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${look[2]}`} aria-hidden="true" />
+      {look[0]}
+    </span>
   );
 }

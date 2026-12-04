@@ -1,21 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { CalendarClock, ChevronLeft, ChevronRight } from 'lucide-react';
+import { CalendarClock, ChevronLeft, ChevronRight, CircleCheck, CircleDashed, CircleX, Clock3, Palmtree } from 'lucide-react';
 import { useState } from 'react';
-import { Button, IconButton, LoadError, LoadingBar, PageHeading, RowsSkeleton } from '../../components/ui';
+import { SegmentedTabs } from '../../components/Tabs';
+import { Button, IconButton, LoadError, LoadingBar, Panel, Reveal, RowsSkeleton } from '../../components/ui';
 import { api, toQuery } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { monthLabel } from '../../lib/dates';
-import {
-  ArtPanel,
-  AttendanceBadge,
-  AttendanceHero,
-  ON_NAVY,
-  RegularizeDialog,
-  canRegularize,
-  dayLabel,
-  hoursText,
-  timeOf,
-} from './attendanceShared';
+import { greeting, monthLabel } from '../../lib/dates';
+import { PersonCalendar } from './AttendanceCalendar';
+import { AttendanceBadge, RegularizeDialog, StatCard, canRegularize, dayLabel, hoursText, timeOf } from './attendanceShared';
 
 const shiftMonth = (month, by) => {
   const [year, number] = month.split('-').map(Number);
@@ -118,21 +110,10 @@ export function MonthSummary({ data, compact = false }) {
   );
 }
 
-// The month's days, counted for the banner's ring.
-function monthParts(data) {
-  const gone = data.days.filter((day) => day.date <= data.today);
-  const count = (...statuses) => gone.filter((day) => statuses.includes(day.status)).length;
-  return [
-    { label: 'Present', value: count('present', 'checked-out', 'checked-in'), colour: ON_NAVY.present },
-    { label: 'Half day', value: count('half-day'), colour: ON_NAVY.half },
-    { label: 'Absent', value: count('absent'), colour: ON_NAVY.absent },
-    { label: 'Leave', value: count('leave'), colour: ON_NAVY.leave },
-  ];
-}
-
 export default function MyAttendance() {
   const { user } = useAuth();
   const [month, setMonth] = useState(null);
+  const [view, setView] = useState('calendar');
   // A day of the month to put right, or 'pick' to choose any day.
   const [regularizing, setRegularizing] = useState(null);
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
@@ -145,59 +126,93 @@ export default function MyAttendance() {
   if (isError) return <LoadError error={error} onRetry={refetch} />;
   const [year, number] = data.month.split('-').map(Number);
   const thisMonth = data.today.slice(0, 7);
-  const parts = monthParts(data);
-  const firstName = (data.user?.name ?? user?.name ?? '').split(' ')[0];
-  const todayRow = data.days.find((day) => day.date === data.today);
+  const { summary, regularization } = data;
+  const waiting = (day) => regularization.requests.some((item) => item.date === day.date && item.status === 'pending');
+  const canPick = (day) => canRegularize(day, data.today, regularization.days) && !waiting(day);
 
   return (
     <div className="space-y-4">
-      <PageHeading
-        title="My attendance"
-        actions={
-          <Button onClick={() => setRegularizing('pick')}>
-            <CalendarClock className="h-4 w-4" aria-hidden="true" />
-            Regularize a day
-          </Button>
-        }
-      >
-        Check in and out from your profile on Home. Forgot one? Regularize the day, up to {data.regularization.limit} times a month.
-      </PageHeading>
+      <Reveal className="flex flex-wrap items-end justify-between gap-3 pb-2">
+        <div className="min-w-0">
+          <h1 className="text-[22px] sm:text-2xl">
+            {greeting()}, {(user?.name ?? '').split(' ')[0]}
+          </h1>
+          <p className="mt-1 text-sm text-muted">
+            Your attendance for {monthLabel(year, number - 1)}. Shift {data.shift.start} to {data.shift.end}; 8 hours make a full day.
+          </p>
+        </div>
+        <Button onClick={() => setRegularizing('pick')}>
+          <CalendarClock className="h-4 w-4" aria-hidden="true" />
+          Regularize a day
+        </Button>
+      </Reveal>
 
-      <AttendanceHero
-        eyebrow={monthLabel(year, number - 1)}
-        title={firstName ? `Hello, ${firstName}` : 'Your month'}
-        middle={data.summary.present}
-        middleLabel="present"
-        parts={parts}
-        facts={[
-          ['hours worked', hoursText(data.summary.minutes)],
-          ['regularizations left', `${data.regularization.left}/${data.regularization.limit}`],
-          ...(data.month === thisMonth && todayRow?.firstIn ? [['in today at', timeOf(todayRow.firstIn)]] : []),
-        ]}
-      />
-
-      <ArtPanel
-        title="Day by day"
-        actions={
-          <div className="ml-auto flex items-center gap-1">
-            <IconButton label="Previous month" onClick={() => setMonth(shiftMonth(data.month, -1))}>
-              <ChevronLeft className="h-4 w-4" />
-            </IconButton>
-            <span className="min-w-32 text-center text-sm font-medium">{monthLabel(year, number - 1)}</span>
-            <IconButton label="Next month" disabled={data.month >= thisMonth} onClick={() => setMonth(shiftMonth(data.month, 1))}>
-              <ChevronRight className="h-4 w-4" />
-            </IconButton>
+      <Reveal delay={0.04}>
+        <div className="@container">
+          <div className="grid grid-cols-2 gap-3 @4xl:grid-cols-6">
+            <StatCard index={0} ink="text-approved" label="Present" value={summary.present} icon={CircleCheck} />
+            <StatCard index={1} ink="text-pending" label="Half days" value={summary.halfDays} icon={CircleDashed} />
+            <StatCard index={2} ink="text-rejected" label="Absent" value={summary.absent} icon={CircleX} />
+            <StatCard index={3} ink="text-accent" label="Leave" value={summary.leave} icon={Palmtree} />
+            <StatCard
+              index={4}
+              ink="text-[#0b7ea4] dark:text-[#5cc8ec]"
+              label="Hours worked"
+              value={hoursText(summary.minutes)}
+              icon={Clock3}
+            />
+            <StatCard
+              index={5}
+              ink="text-[#a8650b] dark:text-[#f5c26b]"
+              label="Regularizations left"
+              value={regularization.left}
+              note={`of ${regularization.limit}`}
+              icon={CalendarClock}
+            />
           </div>
-        }
-      >
-        <LoadingBar show={isFetching} />
-        <MonthDays data={data} onRegularize={setRegularizing} />
-      </ArtPanel>
+        </div>
+      </Reveal>
+
+      <Reveal delay={0.08}>
+        <Panel>
+          <LoadingBar show={isFetching} />
+          <div className="flex flex-wrap items-center gap-3 border-b border-line px-3 py-2 sm:px-4">
+            <div className="flex items-center gap-1">
+              <IconButton label="Previous month" onClick={() => setMonth(shiftMonth(data.month, -1))}>
+                <ChevronLeft className="h-4 w-4" />
+              </IconButton>
+              <h2 className="min-w-36 text-center text-[15px]">{monthLabel(year, number - 1)}</h2>
+              <IconButton label="Next month" disabled={data.month >= thisMonth} onClick={() => setMonth(shiftMonth(data.month, 1))}>
+                <ChevronRight className="h-4 w-4" />
+              </IconButton>
+            </div>
+            <div className="ml-auto">
+              <SegmentedTabs
+                label="View"
+                tabs={[
+                  ['calendar', 'Calendar'],
+                  ['list', 'List'],
+                ]}
+                value={view}
+                onChange={setView}
+              />
+            </div>
+          </div>
+          {view === 'calendar' ? (
+            <>
+              <PersonCalendar days={data.days} today={data.today} onPick={setRegularizing} canPick={canPick} />
+              <p className="px-4 py-2 text-[12px] text-muted">Click a day gone by to regularize it.</p>
+            </>
+          ) : (
+            <MonthDays data={data} onRegularize={setRegularizing} />
+          )}
+        </Panel>
+      </Reveal>
       {regularizing && (
         <RegularizeDialog
           day={regularizing === 'pick' ? null : regularizing}
-          left={data.regularization.left}
-          limit={data.regularization.limit}
+          left={regularization.left}
+          limit={regularization.limit}
           onClose={() => setRegularizing(null)}
         />
       )}

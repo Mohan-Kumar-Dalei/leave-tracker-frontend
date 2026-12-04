@@ -188,14 +188,14 @@ function Gap({ left, right, part = 'all', joinFrom = 0, joinBase = joinFrom, lef
                   pathLength="1"
                   className="tree-draw tree-draw-late"
                 />
-                {/* A soft glow travelling along the chosen line (a white one
-                    read as a break in the line). */}
+                {/* A small light travelling along the chosen line, in the
+                    employee tree only (the department tree's line is plain). */}
                 <path
                   key={`flow-${joinY}-${ys[to]}`}
                   d={`M${SPINE} ${joinY} V${ys[to]} H${GAP}`}
-                  stroke="var(--color-accent)"
-                  strokeOpacity="0.35"
-                  strokeWidth="5"
+                  stroke="white"
+                  strokeOpacity="0.85"
+                  strokeWidth="2"
                   fill="none"
                   strokeLinecap="round"
                   pathLength="1"
@@ -277,7 +277,8 @@ function Columns({ columns, scrollLast = false, centreFirst = false }) {
   // scrolling column. Its shape is set straight on the path on every scroll,
   // so it never lags behind or starts drawing again: the department stays
   // put, the person moves with the scroll. A person scrolled out of sight
-  // leaves the line at the spine; one partly in sight is joined at the edge.
+  // keeps the line: it runs along the spine to the column's edge, the way
+  // they went, so the department and the person never come apart.
   useLayoutEffect(() => {
     const element = scroller.current;
     const line = chosenLine.current;
@@ -286,9 +287,11 @@ function Columns({ columns, scrollLast = false, centreFirst = false }) {
       const top = element.scrollTop;
       const height = element.clientHeight || Infinity;
       const at = centre(toRow) - top;
-      const shown = fromRow >= 0 && toRow >= 0 && at + CARD / 2 > 0 && at - CARD / 2 < height;
+      const shown = fromRow >= 0 && toRow >= 0;
+      // In sight: on to the person's card. Out of sight: to the edge they left by.
+      const inSight = at + CARD / 2 > 0 && at - CARD / 2 < height;
       const y = Math.min(Math.max(at, 1), height - 1);
-      const d = shown ? `M${SPINE} ${centre(fromRow)} V${y} H${GAP}` : '';
+      const d = shown ? `M${SPINE} ${centre(fromRow)} V${y}${inSight ? ` H${GAP}` : ''}` : '';
       for (const path of line.querySelectorAll('path')) path.setAttribute('d', d || 'M0 0');
       line.style.visibility = shown ? 'visible' : 'hidden';
     };
@@ -334,15 +337,13 @@ function Columns({ columns, scrollLast = false, centreFirst = false }) {
               className="pointer-events-none absolute left-0 top-0 z-10 h-full overflow-visible"
               style={{ visibility: 'hidden' }}
             >
-              <path stroke="var(--color-accent)" strokeWidth="2" fill="none" strokeLinejoin="round" pathLength="1" className="tree-draw tree-draw-late" />
               <path
                 stroke="var(--color-accent)"
-                strokeOpacity="0.35"
-                strokeWidth="5"
+                strokeWidth="2"
                 fill="none"
-                strokeLinecap="round"
+                strokeLinejoin="round"
                 pathLength="1"
-                className="tree-flow"
+                className="tree-draw tree-draw-late"
               />
             </svg>
           </div>

@@ -1,7 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, FolderKanban, Pencil, Plus, Search } from 'lucide-react';
+import { Archive, ArchiveRestore, FolderKanban, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { Button, Dialog, Empty, FormError, IconButton, LoadError, PageHeading, Panel, RowsSkeleton, inputClass } from '../../components/ui';
+import {
+  Button,
+  ConfirmDialog,
+  Dialog,
+  Empty,
+  FormError,
+  IconButton,
+  LoadError,
+  PageHeading,
+  Panel,
+  RowsSkeleton,
+  inputClass,
+} from '../../components/ui';
 import { api } from '../../lib/api';
 import { shortDate } from '../../lib/dates';
 import { useToast } from '../../lib/toast';
@@ -277,7 +289,7 @@ function JobDialog({ project, job, onClose }) {
   );
 }
 
-function ProjectCard({ project, onEdit, onAddJob, onEditJob, onArchive, onArchiveJob }) {
+function ProjectCard({ project, onEdit, onAddJob, onEditJob, onArchive, onArchiveJob, onDelete, onDeleteJob }) {
   const [showArchived, setShowArchived] = useState(false);
   const jobs = project.jobs.filter((job) => showArchived || job.active);
   const archived = project.jobs.length - project.jobs.filter((job) => job.active).length;
@@ -312,6 +324,9 @@ function ProjectCard({ project, onEdit, onAddJob, onEditJob, onArchive, onArchiv
           </IconButton>
           <IconButton label={project.active ? 'Archive the project' : 'Bring the project back'} onClick={onArchive}>
             {project.active ? <Archive className="h-4 w-4" /> : <ArchiveRestore className="h-4 w-4" />}
+          </IconButton>
+          <IconButton label="Delete the project" className="hover:text-rejected!" onClick={onDelete}>
+            <Trash2 className="h-4 w-4" />
           </IconButton>
         </div>
       </div>
@@ -360,6 +375,9 @@ function ProjectCard({ project, onEdit, onAddJob, onEditJob, onArchive, onArchiv
                   <IconButton label={job.active ? `Archive ${job.name}` : `Bring ${job.name} back`} onClick={() => onArchiveJob(job)}>
                     {job.active ? <Archive className="h-4 w-4" /> : <ArchiveRestore className="h-4 w-4" />}
                   </IconButton>
+                  <IconButton label={`Delete ${job.name}`} className="hover:text-rejected!" onClick={() => onDeleteJob(job)}>
+                    <Trash2 className="h-4 w-4" />
+                  </IconButton>
                 </span>
               </li>
             );
@@ -399,6 +417,32 @@ export default function Projects() {
     },
     onError: (issue) => toast.error('Could not change it', issue.message),
   });
+  // Deleting: only what has no hours logged; otherwise the dialog offers
+  // to archive it, so the hours stay in timesheets and reports.
+  const [deleting, setDeleting] = useState(null); // { kind, item }
+  const remove = useMutation({
+    mutationFn: ({ kind, item }) => api.delete(`/time/${kind === 'project' ? 'projects' : 'jobs'}/${item.id}`),
+    onSuccess: (_result, { item }) => {
+      queryClient.invalidateQueries({ queryKey: ['time'] });
+      toast.success(`${item.name} deleted`);
+      setDeleting(null);
+    },
+    onError: (issue) => {
+      toast.error('Could not delete it', issue.message);
+      setDeleting(null);
+    },
+  });
+  const locked = deleting && deleting.item.minutes > 0;
+  const deleteTitle = !deleting ? '' : locked ? `${deleting.item.name} has hours logged` : `Delete ${deleting.item.name}?`;
+  const deleteBody = !deleting
+    ? ''
+    : locked
+      ? `${hoursText(deleting.item.minutes)} is logged to this ${deleting.kind}, so it cannot be deleted: those hours stay in timesheets and reports. ${
+          deleting.item.active ? 'Archive it instead, and nobody can log to it any more.' : 'It is already archived.'
+        }`
+      : deleting.kind === 'project'
+        ? `The project and its ${deleting.item.jobs.length} ${deleting.item.jobs.length === 1 ? 'job' : 'jobs'} are removed for good. Nobody has logged time to them.`
+        : 'The job is removed for good. Nobody has logged time to it.';
 
   return (
     <div className="space-y-4">
@@ -434,12 +478,29 @@ export default function Projects() {
               onEditJob={(job) => setEditing({ kind: 'job', project, job })}
               onArchive={() => toggle.mutate({ path: `/time/projects/${project.id}`, active: !project.active, name: project.name })}
               onArchiveJob={(job) => toggle.mutate({ path: `/time/jobs/${job.id}`, active: !job.active, name: job.name })}
+              onDelete={() => setDeleting({ kind: 'project', item: project })}
+              onDeleteJob={(job) => setDeleting({ kind: 'job', item: job })}
             />
           ))}
         </div>
       )}
       {editing?.kind === 'project' && <ProjectDialog project={editing.project} onClose={() => setEditing(null)} />}
       {editing?.kind === 'job' && <JobDialog project={editing.project} job={editing.job} onClose={() => setEditing(null)} />}
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        onClose={() => setDeleting(null)}
+        title={deleteTitle}
+        body={deleteBody}
+        confirmLabel={!locked ? 'Delete' : deleting.item.active ? 'Archive instead' : 'OK'}
+        danger={!locked}
+        loading={remove.isPending || toggle.isPending}
+        onConfirm={() => {
+          if (!locked) return remove.mutate(deleting);
+          if (!deleting.item.active) return setDeleting(null);
+          const path = `/time/${deleting.kind === 'project' ? 'projects' : 'jobs'}/${deleting.item.id}`;
+          return toggle.mutate({ path, active: false, name: deleting.item.name }, { onSettled: () => setDeleting(null) });
+        }}
+      />
     </div>
   );
 }

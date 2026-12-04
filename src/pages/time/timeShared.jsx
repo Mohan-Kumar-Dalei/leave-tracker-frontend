@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Lock, Pencil, Plus, Timer, Trash2, X } from 'lucide-react';
+import { Check, Clock3, Lock, Pencil, Plus, Timer, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Button, Dialog, FormError, IconButton, LoadError, RowsSkeleton, SelectBox, inputClass } from '../../components/ui';
@@ -94,7 +94,88 @@ const blankRow = () => ({
   billable: null,
   description: '',
   hours: '',
+  start: '',
+  end: '',
+  picking: false,
 });
+
+// "HH:mm" (24 hour) as minutes, and as people read it ("10:30 AM").
+const clockMinutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+export const twelveHour = (hhmm) => {
+  if (!hhmm) return '';
+  const [h, m] = hhmm.split(':').map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+};
+const nowClock = () => {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+};
+
+// "Log time using": the hours as a number, or a start and end time that give
+// them, as Zoho People offers on its time log form.
+function LogTimeUsing({ row, onConfirm, onCancel }) {
+  const [mode, setMode] = useState('range');
+  const [start, setStart] = useState(row.start || '10:00');
+  const [end, setEnd] = useState(() => row.end || (nowClock() > (row.start || '10:00') ? nowClock() : '11:00'));
+  const [problem, setProblem] = useState('');
+  const spent = start && end ? clockMinutes(end) - clockMinutes(start) : 0;
+  const confirm = () => {
+    if (mode === 'hours') return onConfirm({ start: '', end: '' });
+    if (!start || !end) return setProblem('Fill in both times.');
+    if (spent < 1) return setProblem('The end time must be after the start time.');
+    return onConfirm({ start, end, hours: minutesInput(spent) });
+  };
+  const option = (value, label) => (
+    <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium">
+      <input
+        type="radio"
+        name={`using-${row.key}`}
+        checked={mode === value}
+        onChange={() => setMode(value)}
+        className="h-4 w-4 accent-accent"
+      />
+      {label}
+    </label>
+  );
+  return (
+    <div className="space-y-3 rounded-xl border border-line bg-sunken/60 p-3">
+      <p className="text-sm font-semibold">Log time using</p>
+      <div className="space-y-3 rounded-lg border border-line bg-surface p-3">
+        {option('range', 'Start and end time')}
+        {mode === 'range' && (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg bg-sunken/70 p-2.5">
+            <input
+              type="time"
+              aria-label="Start time"
+              value={start}
+              onChange={(event) => setStart(event.target.value)}
+              className={`${inputClass(false)} w-36! tabular-nums`}
+            />
+            <span className="text-muted">–</span>
+            <input
+              type="time"
+              aria-label="End time"
+              value={end}
+              onChange={(event) => setEnd(event.target.value)}
+              className={`${inputClass(spent < 1)} w-36! tabular-nums`}
+            />
+            <span className="ml-auto text-[13px] tabular-nums text-muted">{spent > 0 ? `${clock(spent)} hrs` : ''}</span>
+          </div>
+        )}
+        {option('hours', 'Hours')}
+      </div>
+      {problem && <p className="text-[13px] text-rejected">{problem}</p>}
+      <div className="flex gap-2">
+        <Button className="h-8!" onClick={confirm}>
+          Confirm
+        </Button>
+        <Button variant="secondary" className="h-8!" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 function jobsOf(projects, projectId) {
   return projects.find((project) => project.id === projectId)?.jobs ?? [];
@@ -180,6 +261,9 @@ export function LogDialog({ open, onClose, date, log, today, days = [] }) {
             billable: log.billable,
             description: log.description,
             hours: minutesInput(log.minutes),
+            start: log.startTime ?? '',
+            end: log.endTime ?? '',
+            picking: false,
           },
         ]
       : [blankRow()],
@@ -189,7 +273,7 @@ export function LogDialog({ open, onClose, date, log, today, days = [] }) {
   const projects = options?.projects ?? [];
 
   const change = (key, patch) => setRows((list) => list.map((row) => (row.key === key ? { ...row, ...patch } : row)));
-  const minutesOf = (row) => parseHours(row.hours);
+  const minutesOf = (row) => (row.start && row.end ? clockMinutes(row.end) - clockMinutes(row.start) : parseHours(row.hours));
   const total = rows.reduce((sum, row) => sum + (minutesOf(row) ?? 0), 0);
   const rowValid = (row) => row.project && row.job && (minutesOf(row) ?? 0) > 0 && minutesOf(row) <= 1440;
   const billableOf = (row) => row.billable ?? jobsOf(projects, row.project).find((job) => job.id === row.job)?.billable ?? false;
@@ -203,7 +287,8 @@ export function LogDialog({ open, onClose, date, log, today, days = [] }) {
         workItem: row.workItem.trim(),
         billable: billableOf(row),
         description: row.description.trim(),
-        minutes: minutesOf(row),
+        // A start and end time give the hours on the server too.
+        ...(row.start && row.end ? { startTime: row.start, endTime: row.end } : { minutes: minutesOf(row) }),
       }));
       return log ? api.patch(`/time/logs/${log.id}`, { ...body[0], date: day }) : api.post('/time/logs', { date: day, rows: body });
     },
@@ -304,18 +389,38 @@ export function LogDialog({ open, onClose, date, log, today, days = [] }) {
                 <BillableSwitch value={billableOf(row)} onChange={(billable) => change(row.key, { billable })} />
                 <input
                   aria-label="Hours"
-                  placeholder="Hours, like 2:30"
+                  placeholder="Hours"
                   inputMode="decimal"
                   value={row.hours}
-                  onChange={(event) => change(row.key, { hours: event.target.value })}
-                  className={`${inputClass(tried && !(minutesOf(row) > 0))} ml-auto w-32! text-right tabular-nums`}
+                  // Typing the hours drops the start and end time.
+                  onChange={(event) => change(row.key, { hours: event.target.value, start: '', end: '' })}
+                  className={`${inputClass(tried && !(minutesOf(row) > 0))} ml-auto w-28! text-right tabular-nums`}
                 />
+                <IconButton
+                  label="Log time using start and end time"
+                  className={row.picking || row.start ? 'bg-accent-soft text-accent' : ''}
+                  onClick={() => change(row.key, { picking: !row.picking })}
+                >
+                  <Clock3 className="h-4 w-4" />
+                </IconButton>
                 {rows.length > 1 && (
                   <IconButton label="Remove this entry" onClick={() => setRows((list) => list.filter((item) => item.key !== row.key))}>
                     <Trash2 className="h-4 w-4" />
                   </IconButton>
                 )}
               </div>
+              {row.start && row.end && !row.picking && (
+                <p className="text-right text-[12px] tabular-nums text-muted">
+                  {twelveHour(row.start)} – {twelveHour(row.end)}
+                </p>
+              )}
+              {row.picking && (
+                <LogTimeUsing
+                  row={row}
+                  onCancel={() => change(row.key, { picking: false })}
+                  onConfirm={(patch) => change(row.key, { ...patch, picking: false })}
+                />
+              )}
             </fieldset>
           ))}
           {!log && rows.length < 20 && (
@@ -354,7 +459,14 @@ export function LogRows({ logs, onEdit, onRemove, removing }) {
             {log.workItem && <p className="mt-0.5 text-[13px] text-ink">{log.workItem}</p>}
             {log.description && <p className="mt-0.5 whitespace-pre-line text-[13px] text-muted">{log.description}</p>}
           </div>
-          <span className="shrink-0 pt-0.5 text-sm font-semibold tabular-nums">{clock(log.minutes)}</span>
+          <span className="shrink-0 pt-0.5 text-right text-sm font-semibold tabular-nums">
+            {clock(log.minutes)}
+            {log.startTime && (
+              <span className="block text-[12px] font-normal text-muted">
+                {twelveHour(log.startTime)} – {twelveHour(log.endTime)}
+              </span>
+            )}
+          </span>
           {onEdit &&
             (log.timesheet ? (
               <span title="In a timesheet sent for approval" className="grid h-9 w-9 shrink-0 place-items-center text-muted">

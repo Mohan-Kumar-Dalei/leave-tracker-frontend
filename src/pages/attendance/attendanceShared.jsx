@@ -256,3 +256,38 @@ export function RegularizeDialog({ day, left, limit, onClose }) {
 // "HH:mm" (24 hour) on the office clock, for a time input.
 export const timeOf24 = (iso) =>
   new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: OFFICE_ZONE });
+
+// Check-in on the Home profile card, as Zoho People shows it: the time
+// since the day's first check-in (or the hours so far), and the button.
+export function ProfileCheckIn() {
+  const { data: status } = useAttendanceStatus();
+  const check = useCheck();
+  const sessions = status?.record?.sessions ?? [];
+  const seconds = useSince(status?.checkedIn ? sessions[0]?.in : null, status);
+  if (!status) return <div className="mx-auto mt-3 h-[76px] w-full animate-pulse rounded-xl bg-sunken" />;
+  const inside = status.checkedIn;
+  const shown = inside ? stopwatch(seconds) : `${hoursText(status.minutes)}:00`;
+  return (
+    <div className="mt-3 rounded-xl border border-line bg-bg/60 px-3 py-2.5">
+      <p className="font-mono text-xl font-semibold tabular-nums">{shown}</p>
+      <p className="text-[12px] text-muted">
+        {inside
+          ? `Checked in at ${timeOf(sessions[0]?.in)}`
+          : sessions.length
+            ? `Checked out at ${timeOf(sessions[sessions.length - 1].out)}`
+            : 'Yet to check in'}
+      </p>
+      <button
+        type="button"
+        disabled={check.isPending}
+        onClick={() => check.mutate(inside ? 'check-out' : 'check-in')}
+        className={`mt-2 inline-flex h-9 w-full items-center justify-center gap-2 rounded-full text-[13px] font-semibold text-white shadow-card transition-opacity hover:opacity-90 disabled:opacity-70 ${
+          inside ? 'bg-rejected' : 'bg-approved'
+        }`}
+      >
+        {inside ? <LogOut className="h-4 w-4" aria-hidden="true" /> : <LogIn className="h-4 w-4" aria-hidden="true" />}
+        {inside ? 'Check out' : sessions.length ? 'Check in again' : 'Check in'}
+      </button>
+    </div>
+  );
+}

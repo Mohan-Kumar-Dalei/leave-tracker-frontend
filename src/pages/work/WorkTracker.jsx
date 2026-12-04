@@ -1245,13 +1245,9 @@ function MyDay({ sheet, me, totals, tasks, notes }) {
   const ahead = day.date > sheet.today;
   const total = totals[`${me.id}|${day.date}`];
   const entries = total?.entries ?? [];
-  // So far: the days gone by, and today once it is filled in.
-  const counted = sheet.days.filter((item) => {
-    if (item.off || item.date > sheet.today) return false;
-    return item.date < sheet.today || totals[`${me.id}|${item.date}`]?.filled;
-  });
-  const target = counted.reduce((sum, item) => sum + (totals[`${me.id}|${item.date}`]?.target ?? 0), 0);
-  const achieved = counted.reduce((sum, item) => sum + (totals[`${me.id}|${item.date}`]?.achieved ?? 0), 0);
+  // The day picked only, not the month: its target and what was done.
+  const target = total?.target ?? 0;
+  const achieved = total?.achieved ?? 0;
   const canAdd = true;
 
   return (
@@ -1310,7 +1306,7 @@ function MyDay({ sheet, me, totals, tasks, notes }) {
       </Panel>
       <div className="flex flex-col gap-4">
         <Panel>
-          <PanelTitle>{monthTitle(sheet.month)}</PanelTitle>
+          <PanelTitle>{isToday ? 'Today' : shortDayName(day.date)}</PanelTitle>
           <dl className="grid grid-cols-3 gap-2 px-4 py-4 text-center sm:px-5">
             {[
               ['Target', target, 'text-ink'],

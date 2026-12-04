@@ -263,11 +263,32 @@ function Columns({ columns, scrollLast = false, centreFirst = false }) {
   const split = scrollLast && columns.length > 1;
   const trailing = !split && columns[columns.length - 1]?.items.some((item) => item.count > 0) ? 1 : 0;
   const [box, width] = useColumnWidth(columns.length, columns.length - 1 + trailing, split ? 14 : 0);
+  // Which part of the scrolling column is in view, so a chosen person
+  // scrolled out of sight does not leave a line running off its edge.
+  const scroller = useRef(null);
+  const [view, setView] = useState({ top: 0, height: Infinity });
+  useEffect(() => {
+    const element = scroller.current;
+    if (!element) return undefined;
+    const update = () => setView({ top: element.scrollTop, height: element.clientHeight || Infinity });
+    update();
+    element.addEventListener('scroll', update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => {
+      element.removeEventListener('scroll', update);
+      observer.disconnect();
+    };
+  }, [split]);
   if (split) {
     const before = columns.slice(0, -1);
-    const last = columns[columns.length - 1];
     const parent = before[before.length - 1];
     const fromRow = parent.items.findIndex((item) => item.id === parent.chosen);
+    // The chosen person only counts while their card is in view; scrolled
+    // away, the blue line stops at the spine instead of at an empty edge.
+    const chosenRow = columns[columns.length - 1].items.findIndex((item) => item.id === columns[columns.length - 1].chosen);
+    const inView = chosenRow < 0 || (centre(chosenRow) >= view.top && centre(chosenRow) <= view.top + view.height);
+    const last = inView ? columns[columns.length - 1] : { ...columns[columns.length - 1], chosen: null };
     const toRow = last.items.findIndex((item) => item.id === last.chosen);
     const fromY = centre(fromRow);
     // The blue line in the scrolling column runs from its top down to the
@@ -292,7 +313,7 @@ function Columns({ columns, scrollLast = false, centreFirst = false }) {
           ))}
           <div className="relative flex items-start">
             <Gap left={parent} right={last} part="left" />
-            <div className="pr-1 lg:max-h-[calc(100dvh-307px)] lg:min-h-72 lg:overflow-y-auto lg:overscroll-contain">
+            <div ref={scroller} className="pr-1 lg:max-h-[calc(100dvh-307px)] lg:min-h-72 lg:overflow-y-auto lg:overscroll-contain">
               <div className="relative flex items-start">
                 {/* The line on this side starts level with the chosen
                     department, so the spine runs from there to the people

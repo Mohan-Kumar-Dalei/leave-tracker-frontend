@@ -40,12 +40,13 @@ export function outcomesOf(entries) {
   return [...totals.values()].filter((item) => item.count > 0).sort((a, b) => b.count - a.count);
 }
 
-// The custom comments people added beside their counts, by text, most used
-// first, otherwise in the order written: "Site down (3), Feed moved".
-export function notesOf(entries) {
+// The custom comments people wrote for their days ({ notes: [...] } each),
+// by point, most used first, otherwise in the order written:
+// "Site down (3), Feed moved".
+export function notesOf(items) {
   const totals = new Map();
-  for (const entry of entries) {
-    for (const note of entry.notes ?? []) {
+  for (const item of items) {
+    for (const note of item.notes ?? []) {
       const key = note.trim().toLowerCase();
       const was = totals.get(key);
       totals.set(key, { text: was?.text ?? note.trim(), count: (was?.count ?? 0) + 1 });
@@ -54,8 +55,8 @@ export function notesOf(entries) {
   return [...totals.values()].sort((a, b) => b.count - a.count);
 }
 
-export function NotesLine({ entries, className = '' }) {
-  const notes = notesOf(entries);
+export function NotesLine({ items = [], className = '' }) {
+  const notes = notesOf(items);
   if (!notes.length) return null;
   return (
     <p className={`text-sm ${className}`}>
@@ -293,7 +294,7 @@ export function OutcomeChart({ items: given, style, size = 140, stacked = false,
   );
 }
 
-function Card({ title, entries, when, big = false }) {
+function Card({ title, entries, when, big = false, dayNotes = [] }) {
   const [style, setStyle] = useChartStyle();
   const items = outcomesOf(entries);
   const target = entries.reduce((sum, entry) => sum + (entry.target ?? 0), 0);
@@ -324,7 +325,7 @@ function Card({ title, entries, when, big = false }) {
       ) : (
         <OutcomeChart items={items} style={style} size={big ? 168 : 140} done={done} />
       )}
-      <NotesLine entries={entries} className="mt-4 border-t border-line pt-3" />
+      <NotesLine items={dayNotes} className="mt-4 border-t border-line pt-3" />
     </section>
   );
 }
@@ -373,7 +374,14 @@ export function WorkReport({ sheet }) {
       ) : (
         <>
           <TargetReport sheet={sheet} period={period} date={date} when={when} />
-          <Card title="All work" entries={entries} when={when} big />
+          {/* Custom comments are for a person's whole day, so they show with all the work. */}
+          <Card
+            title="All work"
+            entries={entries}
+            when={when}
+            big
+            dayNotes={(sheet.dayNotes ?? []).filter((item) => (period === 'day' ? item.date === date : true))}
+          />
           <div className="grid gap-4 lg:grid-cols-2">
             {kinds.map((kind) => (
               <Card key={kind} title={kind} entries={entries.filter((entry) => kindOf(entry) === kind)} when={when} />

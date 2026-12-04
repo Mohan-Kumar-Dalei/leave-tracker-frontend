@@ -311,8 +311,8 @@ export const timeOf24 = (iso) =>
   new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: OFFICE_ZONE });
 
 // Check-in on the Home profile card, as Zoho People shows it: the time
-// since the day's first check-in (or the hours so far), and the button, a
-// glossy pill that glows green to check in and red to check out.
+// since the day's first check-in (or the hours so far), and the button: a
+// square one, green to check in and red to check out, with no shadow.
 export function ProfileCheckIn() {
   const { data: status } = useAttendanceStatus();
   const check = useCheck();
@@ -336,10 +336,9 @@ export function ProfileCheckIn() {
         type="button"
         disabled={check.isPending}
         onClick={() => check.mutate(inside ? 'check-out' : 'check-in')}
-        className="group relative mt-3 inline-flex h-11 w-full items-center justify-center gap-2.5 overflow-hidden rounded-full text-[14px] font-semibold text-white transition-[transform,filter] duration-200 hover:-translate-y-px hover:brightness-110 active:translate-y-0 active:scale-[0.98] disabled:opacity-70 motion-reduce:transition-none"
+        className="group relative mt-3 inline-flex h-11 w-full items-center justify-center gap-2.5 overflow-hidden rounded-md text-[14px] font-semibold text-white transition-[filter,transform] duration-200 hover:brightness-110 active:scale-[0.98] disabled:opacity-70 motion-reduce:transition-none"
         style={{
           background: `linear-gradient(135deg, color-mix(in oklab, ${colour} 78%, white), ${colour} 55%, color-mix(in oklab, ${colour} 80%, black))`,
-          boxShadow: `0 8px 22px -8px color-mix(in oklab, ${colour} 75%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.35)`,
         }}
       >
         {/* A light that sweeps across on hover. */}
@@ -347,7 +346,7 @@ export function ProfileCheckIn() {
           className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/35 to-transparent transition-transform duration-700 group-hover:translate-x-[300%] motion-reduce:hidden"
           aria-hidden="true"
         />
-        <span className="grid h-7 w-7 place-items-center rounded-full bg-white/20 ring-1 ring-white/30" aria-hidden="true">
+        <span className="grid h-7 w-7 place-items-center rounded bg-white/20 ring-1 ring-white/30" aria-hidden="true">
           {check.isPending ? <Spinner /> : inside ? <LogOut className="h-4 w-4" /> : <LogIn className="h-4 w-4" />}
         </span>
         {inside ? 'Check out' : sessions.length ? 'Check in again' : 'Check in'}

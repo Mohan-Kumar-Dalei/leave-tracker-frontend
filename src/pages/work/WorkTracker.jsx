@@ -7,6 +7,8 @@ import {
   ChevronUp,
   Download,
   ExternalLink,
+  Globe,
+  Lock,
   MessageSquare,
   MessageSquarePlus,
   Pencil,
@@ -1679,6 +1681,56 @@ function DepartmentOff({ item, onBack, onTurnedOn }) {
   );
 }
 
+// The assistant manager's switch: Private keeps the department's work to its
+// own people; Public lets its managers and HR see it too. Only they see it.
+function VisibilitySwitch({ department, visibility }) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const change = useMutation({
+    mutationFn: (open) => api.patch('/work/visibility', { department, public: open }),
+    onSuccess: (_data, open) => {
+      queryClient.invalidateQueries({ queryKey: ['work'] });
+      toast.success(
+        open ? 'Work is public' : 'Work is private',
+        open ? "Managers and HR can now see this department's work." : 'Only this department can see its work now.',
+      );
+    },
+    onError: (error) => toast.error("Couldn't change it", error.message),
+  });
+  const open = visibility.public;
+  const options = [
+    [false, 'Private', Lock, 'Only this department sees its work'],
+    [true, 'Public', Globe, "Managers and HR see this department's work too"],
+  ];
+  return (
+    <span
+      role="group"
+      aria-label="Who sees the work"
+      className="inline-flex h-10 overflow-hidden rounded-lg border border-line bg-surface text-sm font-medium"
+    >
+      {options.map(([value, label, Icon, title], index) => {
+        const on = open === value;
+        return (
+          <button
+            key={label}
+            type="button"
+            title={title}
+            aria-pressed={on}
+            disabled={change.isPending || on}
+            onClick={() => change.mutate(value)}
+            className={`inline-flex items-center gap-1.5 px-3 transition-colors ${index ? 'border-l border-line' : ''} ${
+              on ? (value ? 'bg-approved-soft text-approved' : 'bg-accent-soft text-accent') : 'text-muted hover:bg-sunken hover:text-ink'
+            } disabled:cursor-default`}
+          >
+            <Icon className="h-4 w-4" aria-hidden="true" />
+            {label}
+          </button>
+        );
+      })}
+    </span>
+  );
+}
+
 export default function WorkTracker() {
   const { user } = useAuth();
   const [month, setMonth] = useState(null);
@@ -1753,6 +1805,7 @@ export default function WorkTracker() {
           actions={
             offPick ? null : (
               <>
+                {sheet.visibility?.canChange && <VisibilitySwitch department={sheet.department} visibility={sheet.visibility} />}
                 {sheet.canManageTypes && shownTab === 'sheet' && (
                   <Button variant="secondary" onClick={() => setOrdering(true)}>
                     <ArrowUpDown className="h-4 w-4" aria-hidden="true" />

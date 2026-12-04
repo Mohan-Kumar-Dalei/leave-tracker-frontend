@@ -60,9 +60,13 @@ export default function Reports() {
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['time', 'report', params],
     queryFn: () => api.get(`/time/reports${toQuery(params)}`),
-    placeholderData: (previous) => previous,
+    // The last report stays on screen while the next one loads, marked with
+    // how it was grouped, so a switch to Date never reads a project's name as
+    // a date.
+    placeholderData: (previous, previousQuery) => previous && { ...previous, groupBy: previousQuery?.queryKey[2]?.groupBy },
     enabled: Boolean(from && to && from <= to),
   });
+  const shownBy = data?.groupBy ?? groupBy;
   const { data: people } = useQuery({ queryKey: ['time', 'people'], queryFn: () => api.get('/time/reports/people') });
   const { data: options } = useTimeOptions();
   const canSeeOthers = data?.canSeeOthers;
@@ -180,7 +184,7 @@ export default function Reports() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-line text-left text-[12px] text-muted">
-                <th className="px-4 py-2 font-medium sm:px-5">{GROUPS.find((group) => group.id === groupBy).label}</th>
+                <th className="px-4 py-2 font-medium sm:px-5">{GROUPS.find((group) => group.id === shownBy)?.label}</th>
                 <th className="w-[38%] px-2 py-2 font-medium max-sm:hidden">
                   <span className="sr-only">Share</span>
                 </th>
@@ -192,12 +196,16 @@ export default function Reports() {
               {data.groups.map((group) => (
                 <tr key={group.key}>
                   <td className="px-4 py-2.5 sm:px-5">
-                    <p className="font-medium">{groupBy === 'date' ? `${weekday(group.label)}, ${shortDate(group.label)}` : group.label}</p>
+                    <p className="font-medium">
+                      {shownBy === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(group.label)
+                        ? `${weekday(group.label)}, ${shortDate(group.label)}`
+                        : group.label}
+                    </p>
                     <p className="text-[12px] text-muted">
                       {[
                         group.sub,
-                        canSeeOthers && groupBy !== 'person' ? `${group.people} ${group.people === 1 ? 'person' : 'people'}` : null,
-                        groupBy === 'job' && group.estimatedHours ? `${group.estimatedHours}h estimated` : null,
+                        canSeeOthers && shownBy !== 'person' ? `${group.people} ${group.people === 1 ? 'person' : 'people'}` : null,
+                        shownBy === 'job' && group.estimatedHours ? `${group.estimatedHours}h estimated` : null,
                       ]
                         .filter(Boolean)
                         .join(' · ')}

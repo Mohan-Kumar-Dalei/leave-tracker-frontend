@@ -16,7 +16,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
 import { Tabs } from '../../components/Tabs';
 import { SheetGrid } from './SheetGrid';
@@ -34,6 +34,7 @@ import {
   PanelTitle,
   RowsSkeleton,
   SelectBox,
+  Spinner,
   TextArea,
   TextInput,
   inputClass,
@@ -570,6 +571,80 @@ function Comments({ person, day, comments = [], tasks = [], startAdding = false,
   );
 }
 
+// A badge for a name and its count.
+function CountBadge({ label, count, tone = 'accent' }) {
+  return (
+    <li className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-surface py-0.5 pr-1 pl-2.5 text-[13px]">
+      <span className="min-w-0 truncate">{label}</span>
+      <span
+        className={`rounded-full px-1.5 text-[12px] font-semibold tabular-nums ${tone === 'accent' ? 'bg-accent-soft text-accent' : 'bg-sunken text-ink'}`}
+      >
+        {count}
+      </span>
+    </li>
+  );
+}
+
+// What the custom comment will add, as badges: the counts under each piece
+// of work, the day's own counts, and notes; or what is wrong with it.
+function DayNotePreview({ preview, waiting }) {
+  const data = preview.data;
+  const nothing = data && !data.pieces.length && !data.counts.length && !data.notes.length;
+  return (
+    <section aria-label="What will be added" className="mt-3 space-y-2.5 rounded-lg border border-line bg-sunken/50 p-3">
+      <p className="flex items-center gap-2 text-[13px] font-semibold">
+        What will be added
+        {(waiting || preview.isFetching) && <Spinner className="h-3.5 w-3.5 text-muted" />}
+      </p>
+      {preview.isError ? (
+        <p className="text-[13px] text-rejected">{preview.error.message}</p>
+      ) : !data ? null : nothing ? (
+        <p className="text-[13px] text-muted">Nothing to count yet. Write a name with its count at the end, like Fixed 38.</p>
+      ) : (
+        <>
+          {data.pieces.map((piece) => (
+            <div key={piece.task}>
+              <p className="text-[12px] font-medium text-muted">
+                {piece.heading}
+                {piece.achieved !== null ? ` · achieved ${piece.achieved}` : ''}
+              </p>
+              {piece.lines.length > 0 && (
+                <ul className="mt-1 flex flex-wrap gap-1.5">
+                  {piece.lines.map((line) => (
+                    <CountBadge key={line.label} label={line.label} count={line.count} />
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+          {data.counts.length > 0 && (
+            <div>
+              <p className="text-[12px] font-medium text-muted">For the day (All work in the report)</p>
+              <ul className="mt-1 flex flex-wrap gap-1.5">
+                {data.counts.map((line) => (
+                  <CountBadge key={line.label} label={line.label} count={line.count} />
+                ))}
+              </ul>
+            </div>
+          )}
+          {data.notes.length > 0 && (
+            <div>
+              <p className="text-[12px] font-medium text-muted">Notes</p>
+              <ul className="mt-1 flex flex-wrap gap-1.5">
+                {data.notes.map((item) => (
+                  <li key={item} className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-[13px] text-muted">
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 // The day's custom comment, for all the work that day, written the way the
 // team writes the day's comment: the work and what was done, then each count
 // under it. Its counts become the work's counts (and the report's charts);
@@ -581,6 +656,20 @@ function DayNoteForm({ person, day, note = null, tasks = [], onDone }) {
   const [problem, setProblem] = useState('');
   // The team's comma separated way: a name and its count at the end.
   const example = 'Fixed 38, Working fine 12, Highlight to tech team 5';
+  // What would be added, read by the server as it would on Save, a moment
+  // after typing stops.
+  const [settled, setSettled] = useState(text.trim());
+  useEffect(() => {
+    const handle = setTimeout(() => setSettled(text.trim()), 350);
+    return () => clearTimeout(handle);
+  }, [text]);
+  const preview = useQuery({
+    queryKey: ['work', 'day-note-preview', person.id, day.date, settled],
+    queryFn: () => api.post('/work/day-note/preview', { user: person.id, date: day.date, text: settled }),
+    enabled: Boolean(settled),
+    placeholderData: (previous) => previous,
+    retry: false,
+  });
   const save = useMutation({
     mutationFn: () => api.put('/work/day-note', { user: person.id, date: day.date, text: text.trim() }),
     onSuccess: () => {
@@ -616,6 +705,7 @@ function DayNoteForm({ person, day, note = null, tasks = [], onDone }) {
         counts after it under that work. The counts show in the report’s charts; other text is kept as a note. Once saved, Add a line is off
         for this day.
       </p>
+      {text.trim() && <DayNotePreview preview={preview} waiting={settled !== text.trim()} />}
       {problem && <p className="mt-2 text-sm text-rejected">{problem}</p>}
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="ghost" onClick={onDone}>

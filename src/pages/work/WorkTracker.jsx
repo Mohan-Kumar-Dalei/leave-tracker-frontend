@@ -234,7 +234,7 @@ function OutcomePicker({ value, options, onChange, invalid }) {
 // Each save adds to what is there, then the box is empty again; what was
 // saved shows above as plain text and goes into the day's comment. The name
 // is picked from the list for the work's type.
-function Counts({ entry, person, day, types = [] }) {
+function Counts({ entry, person, day, types = [], fromComment = false }) {
   const options = outcomesFor(entry, types);
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -305,29 +305,34 @@ function Counts({ entry, person, day, types = [] }) {
         ))}
       </ul>
       {error && <p className="mt-2 text-sm text-rejected">{error}</p>}
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => {
-            setError('');
-            setLines([...lines, { label: '', count: '' }]);
-          }}
-          className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Add a line
-        </button>
-        {lines.length > 0 && (
-          <Button variant="secondary" loading={save.isPending} onClick={submit}>
-            Save counts
-          </Button>
-        )}
-      </div>
+      {/* Once the day has a custom comment, its counts come from there. */}
+      {fromComment ? (
+        <p className="mt-1 text-[13px] text-muted">These counts come from your custom comment for the day. Change them there.</p>
+      ) : (
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setError('');
+              setLines([...lines, { label: '', count: '' }]);
+            }}
+            className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add a line
+          </button>
+          {lines.length > 0 && (
+            <Button variant="secondary" loading={save.isPending} onClick={submit}>
+              Save counts
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
-function WorkLine({ entry, person, day, today, onDone, wide = false, assigners = {}, types = [] }) {
+function WorkLine({ entry, person, day, today, onDone, wide = false, assigners = {}, types = [], fromComment = false }) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const future = day.date > today;
@@ -493,7 +498,7 @@ function WorkLine({ entry, person, day, today, onDone, wide = false, assigners =
       </div>
       {entry && mayFill && (
         <div className="mt-3">
-          <Counts entry={entry} person={person} day={day} types={types} />
+          <Counts entry={entry} person={person} day={day} types={types} fromComment={fromComment} />
         </div>
       )}
       {formError(form) && (
@@ -523,7 +528,7 @@ const postedAt = (value) => new Date(value).toLocaleString('en-GB', { day: 'nume
 
 // A line for a day's comments: one button to read them and another to add
 // one, each in its own popup, so reading and writing stay apart.
-function Comments({ person, day, comments = [], tasks = [], startAdding = false, dayNote = [], canNote = false }) {
+function Comments({ person, day, comments = [], tasks = [], startAdding = false, dayNote = null, canNote = false }) {
   const [view, setView] = useState(false);
   const [add, setAdd] = useState(startAdding);
   const [noting, setNoting] = useState(false);
@@ -545,7 +550,7 @@ function Comments({ person, day, comments = [], tasks = [], startAdding = false,
         {canNote && (
           <Button variant="secondary" onClick={() => setNoting(true)}>
             <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
-            {dayNote.length ? 'Edit custom comment' : 'Custom comment'}
+            {dayNote ? 'Edit custom comment' : 'Custom comment'}
           </Button>
         )}
         <Button variant="secondary" disabled={!comments.length} onClick={() => setView(true)}>
@@ -556,7 +561,7 @@ function Comments({ person, day, comments = [], tasks = [], startAdding = false,
         {view && <CommentList comments={comments} />}
       </Dialog>
       <Dialog open={noting} onClose={() => setNoting(false)} title={`Custom comment, ${dayTitle(day.date)}`} kind="modal">
-        {noting && <DayNoteForm person={person} day={day} notes={dayNote} onDone={() => setNoting(false)} />}
+        {noting && <DayNoteForm person={person} day={day} note={dayNote} tasks={tasks} onDone={() => setNoting(false)} />}
       </Dialog>
       <Dialog open={add} onClose={() => setAdd(false)} title={`Add a comment, ${dayTitle(day.date)}`} kind="modal">
         {add && <CommentForm person={person} day={day} tasks={tasks} onDone={() => setAdd(false)} />}
@@ -565,34 +570,33 @@ function Comments({ person, day, comments = [], tasks = [], startAdding = false,
   );
 }
 
-// The day's custom comment, for all the work that day: points typed comma
-// separated. It ends the day's one comment, after the counts.
-function DayNoteForm({ person, day, notes = [], onDone }) {
+// The day's custom comment, for all the work that day, written the way the
+// team writes the day's comment: the work and what was done, then each count
+// under it. Its counts become the work's counts (and the report's charts);
+// other text is kept as a note. Saving it turns Add a line off for the day.
+function DayNoteForm({ person, day, note = null, tasks = [], onDone }) {
   const queryClient = useQueryClient();
   const toast = useToast();
-  const [text, setText] = useState(notes.join(', '));
+  const [text, setText] = useState(note?.text ?? '');
   const [problem, setProblem] = useState('');
-  const points = text
-    .split(',')
-    .map((part) => part.trim())
-    .filter(Boolean);
+  const example = [
+    `${tasks[0] ?? 'Broken RSS'}:- 50`,
+    'Fixed :- 38',
+    'Working fine :- 12',
+    ...(tasks[1] ? [`${tasks[1]}:- 25`, 'Fixed :- 4', 'Working fine :- 21'] : []),
+  ].join('\n');
   const save = useMutation({
-    mutationFn: () => api.put('/work/day-note', { user: person.id, date: day.date, text }),
-    onSuccess: (result) => {
+    mutationFn: () => api.put('/work/day-note', { user: person.id, date: day.date, text: text.trim() }),
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['work'] });
       toast.success(
-        result.notes.length ? 'Custom comment saved' : 'Custom comment removed',
-        result.notes.length ? 'Added to the day’s comment.' : null,
+        text.trim() ? 'Custom comment saved' : 'Custom comment removed',
+        text.trim() ? 'Its counts are in your work and the report.' : 'Add a line works again.',
       );
       onDone();
     },
     onError: (issue) => setProblem(issue.message),
   });
-  const submit = () => {
-    setProblem('');
-    if (points.some((point) => point.length > 80)) return setProblem('Keep each point under 80 characters, with commas between them.');
-    return save.mutate();
-  };
   return (
     <div>
       <label htmlFor="day-note" className="mb-1.5 block text-[13px] font-medium">
@@ -601,33 +605,26 @@ function DayNoteForm({ person, day, notes = [], onDone }) {
       <textarea
         id="day-note"
         data-autofocus
-        rows={4}
-        maxLength={1000}
+        rows={9}
+        maxLength={4000}
         value={text}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) submit();
+          if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) save.mutate();
         }}
-        placeholder="Comma separated, like Fixed, Working fine"
-        className={`${inputClass(Boolean(problem))} h-auto! resize-y py-2`}
+        placeholder={example}
+        className={`${inputClass(Boolean(problem))} h-auto! resize-y py-2 font-mono text-[13px]!`}
       />
-      <p className="mt-1.5 text-[13px] text-muted">One comment for all your work this day. Put a comma between points.</p>
-      {points.length > 0 && (
-        <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Points">
-          {points.map((point, index) => (
-            // eslint-disable-next-line react/no-array-index-key
-            <li key={index} className="rounded-full border border-line bg-sunken px-2.5 py-0.5 text-[13px]">
-              {point}
-            </li>
-          ))}
-        </ul>
-      )}
+      <p className="mt-1.5 text-[13px] text-muted">
+        Write it like the day’s comment: your work and what you did, then each count under it (a new line or a comma between them). The
+        counts show in the report’s charts; other text is kept as a note. Once saved, Add a line is off for this day.
+      </p>
       {problem && <p className="mt-2 text-sm text-rejected">{problem}</p>}
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="ghost" onClick={onDone}>
           Cancel
         </Button>
-        <Button loading={save.isPending} onClick={submit}>
+        <Button loading={save.isPending} onClick={() => save.mutate()}>
           Save
         </Button>
       </div>
@@ -765,7 +762,7 @@ function CommentForm({ person, day, tasks = [], onDone }) {
   );
 }
 
-function DayDialog({ open, person, day, total, today, tasks, comments, focusComment, onClose, assigners, types = [], dayNote = [] }) {
+function DayDialog({ open, person, day, total, today, tasks, comments, focusComment, onClose, assigners, types = [], dayNote = null }) {
   const [adding, setAdding] = useState(false);
   const entries = total?.entries ?? [];
   const mayChange = person?.canLead || person?.canFill;
@@ -793,6 +790,7 @@ function DayDialog({ open, person, day, total, today, tasks, comments, focusComm
                 today={today}
                 assigners={assigners}
                 types={types}
+                fromComment={Boolean(dayNote)}
               />
             ))
           ) : (
@@ -1332,7 +1330,7 @@ function MyDay({ sheet, me, totals, tasks, notes }) {
   const isToday = day.date === sheet.today;
   const ahead = day.date > sheet.today;
   // My custom comment for the day (its points).
-  const myNote = (sheet.dayNotes ?? []).find((item) => item.user === me.id && item.date === day.date)?.notes ?? [];
+  const myNote = (sheet.dayNotes ?? []).find((item) => item.user === me.id && item.date === day.date) ?? null;
   const total = totals[`${me.id}|${day.date}`];
   const entries = total?.entries ?? [];
   // The day picked only, not the month: its target and what was done.
@@ -1381,6 +1379,7 @@ function MyDay({ sheet, me, totals, tasks, notes }) {
               today={sheet.today}
               assigners={assigners}
               types={sheet.types ?? []}
+              fromComment={Boolean(myNote)}
               wide
             />
           ))}
@@ -1838,9 +1837,7 @@ export default function WorkTracker() {
         comments={opened ? notes[`${opened.person.id}|${opened.day.date}`] : []}
         focusComment={Boolean(opened?.comment)}
         dayNote={
-          opened
-            ? ((sheet.dayNotes ?? []).find((item) => item.user === opened.person.id && item.date === opened.day.date)?.notes ?? [])
-            : []
+          opened ? ((sheet.dayNotes ?? []).find((item) => item.user === opened.person.id && item.date === opened.day.date) ?? null) : null
         }
         assigners={sheet.assigners ?? {}}
         types={sheet.types ?? []}

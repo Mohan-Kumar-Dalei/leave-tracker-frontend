@@ -296,7 +296,8 @@ export function OutcomeChart({ items: given, style, size = 140, stacked = false,
 
 function Card({ title, entries, when, big = false, dayNotes = [] }) {
   const [style, setStyle] = useChartStyle();
-  const items = outcomesOf(entries);
+  // Counts from custom comments that name no piece of work count here too.
+  const items = outcomesOf([...entries, ...dayNotes.map((note) => ({ breakdown: note.counts ?? [] }))]);
   const target = entries.reduce((sum, entry) => sum + (entry.target ?? 0), 0);
   const done = entries.reduce((sum, entry) => sum + (entry.achieved ?? 0), 0);
   const people = new Set(entries.map((entry) => entry.user)).size;

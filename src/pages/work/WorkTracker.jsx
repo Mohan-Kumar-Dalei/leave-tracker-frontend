@@ -579,12 +579,8 @@ function DayNoteForm({ person, day, note = null, tasks = [], onDone }) {
   const toast = useToast();
   const [text, setText] = useState(note?.text ?? '');
   const [problem, setProblem] = useState('');
-  const example = [
-    `${tasks[0] ?? 'Broken RSS'}:- 50`,
-    'Fixed :- 38',
-    'Working fine :- 12',
-    ...(tasks[1] ? [`${tasks[1]}:- 25`, 'Fixed :- 4', 'Working fine :- 21'] : []),
-  ].join('\n');
+  // The team's comma separated way: a name and its count at the end.
+  const example = ['Fixed 38', 'Working fine 12', ...(tasks[1] ? [`${tasks[1]} 25`] : [])].join(', ');
   const save = useMutation({
     mutationFn: () => api.put('/work/day-note', { user: person.id, date: day.date, text: text.trim() }),
     onSuccess: () => {
@@ -616,8 +612,9 @@ function DayNoteForm({ person, day, note = null, tasks = [], onDone }) {
         className={`${inputClass(Boolean(problem))} h-auto! resize-y py-2 font-mono text-[13px]!`}
       />
       <p className="mt-1.5 text-[13px] text-muted">
-        Write it like the day’s comment: your work and what you did, then each count under it (a new line or a comma between them). The
-        counts show in the report’s charts; other text is kept as a note. Once saved, Add a line is off for this day.
+        Write each name with its count at the end, comma separated, like Fixed 38, Working fine 12. Naming a piece of your work puts the
+        counts after it under that work. The counts show in the report’s charts; other text is kept as a note. Once saved, Add a line is off
+        for this day.
       </p>
       {problem && <p className="mt-2 text-sm text-rejected">{problem}</p>}
       <div className="mt-4 flex justify-end gap-2">
@@ -1436,13 +1433,16 @@ function MyOutcomes({ entries, me, when, dayNotes = [] }) {
   const title = `${me.name}: what came of it`;
   // Counted out of what was done: my 135 achieved, not the sum of the counts.
   const done = entries.reduce((sum, entry) => sum + (entry.achieved ?? 0), 0);
-  const items = outcomesOf(entries);
+  // The day's own counts (from the custom comment, naming no piece of work).
+  const ownCounts = dayNotes.flatMap((note) => note.counts ?? []);
+  const items = outcomesOf([...entries, { breakdown: ownCounts }]);
   const byWork = new Map();
   for (const entry of entries) {
     if (!(entry.breakdown ?? []).some((line) => line.count > 0)) continue;
     const name = workName(entry);
     byWork.set(name, [...(byWork.get(name) ?? []), entry]);
   }
+  if (ownCounts.length) byWork.set('Custom comment', [{ breakdown: ownCounts }]);
   return (
     // Fills the rest of its column, so My work's two sides end level.
     <Panel className="lg:flex-1">

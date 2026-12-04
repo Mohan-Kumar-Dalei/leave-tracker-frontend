@@ -1,9 +1,10 @@
-import { motion, useInView, useReducedMotion, useScroll, useTransform } from 'framer-motion';
+import { animate, motion, useInView, useMotionValue, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import Lenis from 'lenis';
 import 'lenis/dist/lenis.css';
-import { ArrowRight, Check, Lock, Menu, Moon, Sun, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, Check, Lock, Menu, Moon, Sun, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { CheckButton } from '../components/CheckButton';
 import { MandalaCorner } from '../components/MandalaCorner';
 import { useAuth } from '../lib/auth';
 import { APP_NAME } from '../lib/brand';
@@ -11,8 +12,8 @@ import { homeOf } from '../lib/home';
 import { setTheme, useTheme } from '../lib/theme';
 
 // The public page at the app's address. TeamDesk is no longer only leave: it
-// keeps the whole workday, with leave, attendance, the work sheet and
-// timesheets in one place.
+// keeps the whole workday, with leave, attendance and timesheets in one
+// place.
 //
 // Design note. Brand world: the Contify office in Bhubaneswar and the app's
 // own blue, with the Odisha mandala. Palette: the app's blue (#2f5bea, lighter
@@ -152,7 +153,7 @@ function ThemeSwitch({ className = '' }) {
 
 // ----- Nav -----------------------------------------------------------------
 
-function Nav({ home }) {
+function Nav({ home, opened, onOpen }) {
   const [scrolled, setScrolled] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [active, setActive] = useState('');
@@ -183,7 +184,17 @@ function Nav({ home }) {
       if (element) watch.observe(element);
     });
     return () => watch.disconnect();
-  }, []);
+  }, [opened]);
+
+  // Before the check-in, the sections below it are not there yet: a link
+  // opens the page, then goes.
+  const follow = (event, id) => {
+    setOpen(false);
+    if (opened) return;
+    event.preventDefault();
+    onOpen();
+    goTo(id);
+  };
 
   useEffect(() => {
     if (!open) return undefined;
@@ -230,6 +241,7 @@ function Nav({ home }) {
               <li key={id}>
                 <a
                   href={`#${id}`}
+                  onClick={(event) => follow(event, id)}
                   aria-current={active === id ? 'true' : undefined}
                   className={`relative rounded-full px-4 py-2 text-sm transition-colors ${
                     active === id ? 'bg-accent-soft text-accent dark:bg-white/10 dark:text-white' : 'text-muted hover:text-ink'
@@ -291,7 +303,7 @@ function Nav({ home }) {
               >
                 <a
                   href={`#${id}`}
-                  onClick={() => setOpen(false)}
+                  onClick={(event) => follow(event, id)}
                   className="block py-2 text-[40px] font-semibold leading-tight tracking-tight"
                 >
                   {label}
@@ -319,7 +331,7 @@ function Nav({ home }) {
 // the reader, with two notes floating beside it.
 function Showcase() {
   const reduce = useReducedMotion();
-  const side = ['Home', 'Leave Tracker', 'Work Tracker', 'Attendance', 'Department'];
+  const side = ['Home', 'Leave Tracker', 'Attendance', 'Time Tracker', 'Department'];
   const away = { 4: 'leave', 10: 'leave', 11: 'leave', 17: 'holiday', 20: 'today', 25: 'holiday' };
   const float = (delay) =>
     reduce ? {} : { animate: { y: [0, -10, 0] }, transition: { duration: 6, repeat: Infinity, ease: 'easeInOut', delay } };
@@ -500,8 +512,8 @@ function Hero({ home }) {
           />
           <Rise delay={0.5} className="mt-7 max-w-xl">
             <p className="text-[18px] leading-relaxed text-muted dark:text-white/65">
-              Leave, attendance, the work sheet and timesheets, in one app for your team. Apply, approve and see who is away, without a
-              spreadsheet in sight.
+              Leave, attendance and timesheets, in one app for your team. Apply, approve and see who is away, without a spreadsheet in
+              sight.
             </p>
           </Rise>
           <Rise delay={0.65} className="mt-10 flex flex-wrap gap-3">
@@ -519,7 +531,7 @@ function Hero({ home }) {
           <Rise delay={0.8}>
             <dl className="mt-12 grid max-w-lg grid-cols-3 divide-x divide-ink/10 border-t border-ink/10 pt-6 dark:divide-white/10 dark:border-white/10">
               {[
-                ['4', 'trackers'],
+                ['3', 'trackers'],
                 ['1 click', 'to approve'],
                 ['0', 'sheets to update'],
               ].map(([value, label], index) => (
@@ -545,12 +557,12 @@ function Hero({ home }) {
               [
                 'Leave tracker',
                 'Attendance',
-                'Work tracker',
                 'Time tracker',
                 'Team calendar',
                 'Regularizations',
                 'Department trees',
                 'Approvals by mail',
+                'Timesheets',
               ].map((item) => (
                 <span
                   key={`${copy}-${item}`}
@@ -563,6 +575,182 @@ function Hero({ home }) {
               )),
             )}
           </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// ----- Check in to go on ------------------------------------------------------
+
+const HOLD_SECONDS = 1.2;
+// Checked in once, the page stays open for the rest of the visit.
+const GATE_KEY = 'teamdesk-landing-in';
+
+const savedIn = () => {
+  try {
+    return Number(sessionStorage.getItem(GATE_KEY)) || null;
+  } catch {
+    return null;
+  }
+};
+
+const timeText = (ms) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: true }).toUpperCase();
+const watchText = (seconds) =>
+  [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60].map((part) => String(part).padStart(2, '0')).join(':');
+
+// The page stops here until you check in, with the same button as the
+// profile card on Home. Hold it and the rest of the page opens below.
+function Gate({ open, onOpen }) {
+  const reduce = useReducedMotion();
+  const progress = useMotionValue(0);
+  const run = useRef(null);
+  const busy = useRef(false);
+  const [holding, setHolding] = useState(false);
+  // When the day's check-in was, and the check-out if there was one.
+  const [inAt, setInAt] = useState(savedIn);
+  const [outAt, setOutAt] = useState(null);
+  const inside = Boolean(inAt) && !outAt;
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!inside) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [inside]);
+
+  const finish = () => {
+    busy.current = true;
+    setHolding(false);
+    navigator.vibrate?.(25);
+    const at = Date.now();
+    if (inside) {
+      setOutAt(at);
+    } else {
+      if (!inAt || outAt) setInAt(at);
+      setOutAt(null);
+      setNow(at);
+      try {
+        sessionStorage.setItem(GATE_KEY, String(at));
+      } catch {
+        // A private window may refuse; the page still opens.
+      }
+      if (!open) onOpen();
+    }
+    run.current = animate(progress, 0, { duration: 0.5, ease: EASE, delay: 0.25, onComplete: () => (busy.current = false) });
+  };
+  const press = () => {
+    if (busy.current) return;
+    setHolding(true);
+    run.current?.stop();
+    run.current = animate(progress, 1, { duration: HOLD_SECONDS * (1 - progress.get()), ease: 'linear', onComplete: finish });
+  };
+  const release = () => {
+    if (busy.current) return;
+    run.current?.stop();
+    setHolding(false);
+    run.current = animate(progress, 0, { duration: 0.4, ease: EASE });
+  };
+
+  const seconds = inside ? Math.max(0, Math.floor((now - inAt) / 1000)) : outAt ? Math.floor((outAt - inAt) / 1000) : 0;
+  const status = inside ? `Checked in at ${timeText(inAt)}` : outAt ? `Checked out at ${timeText(outAt)}` : 'Yet to check in';
+  const date = new Date(now).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+
+  return (
+    <section
+      id="check-in"
+      aria-labelledby="check-in-title"
+      className="relative isolate flex min-h-svh items-center overflow-hidden bg-[linear-gradient(200deg,#ffffff_0%,#eef3ff_50%,#d7e2ff_100%)] py-24 dark:bg-[linear-gradient(200deg,#03050b_0%,#081130_50%,#14307f_100%)]"
+    >
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 -z-10 opacity-50 [background-image:radial-gradient(rgb(47_91_234/0.16)_1px,transparent_1.3px)] [background-size:24px_24px] dark:opacity-40 dark:[background-image:radial-gradient(rgb(255_255_255/0.12)_1px,transparent_1.3px)]"
+      />
+      <MandalaCorner className="absolute left-1/2 top-1/2 -z-10 h-[900px] w-[900px] -translate-x-1/2 -translate-y-1/2 text-accent opacity-[0.045] dark:text-white dark:opacity-[0.04]" />
+
+      <div className="mx-auto w-full max-w-xl px-5 text-center">
+        <p className="inline-flex items-center gap-2.5 text-[13px] font-medium uppercase tracking-[0.14em] text-muted dark:text-white/55">
+          <Diamond />
+          Before you go on
+        </p>
+        <Lines
+          id="check-in-title"
+          text="Hold to check in."
+          accent="check in."
+          className="mt-5 text-[44px] font-semibold leading-[1.02] tracking-[-0.035em] sm:text-[64px] dark:text-white"
+        />
+        <Rise delay={0.15}>
+          <p className="mx-auto mt-4 max-w-md text-[17px] leading-relaxed text-muted dark:text-white/65">
+            The same button as in {APP_NAME}. Hold it for a second and the rest of the page opens.
+          </p>
+        </Rise>
+
+        {/* The profile card, as Home shows it. */}
+        <Rise delay={0.25} y={36}>
+          <div className="mx-auto mt-10 w-full max-w-[320px] rounded-xl border border-line bg-surface p-6 text-center shadow-[0_30px_70px_-30px_rgb(4_6_12/0.45)] dark:border-white/10">
+            <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-accent text-white">
+              <MandalaCorner className="h-10 w-10" />
+            </span>
+            <p className="mt-3 text-[16px] font-semibold">You</p>
+            <p className="text-[12px] text-muted">{date}</p>
+            <div className="mt-3">
+              <p className="font-mono text-xl font-semibold tabular-nums">{watchText(seconds)}</p>
+              <p className="text-[12px] text-muted" aria-live="polite">
+                {status}
+              </p>
+              <motion.div animate={reduce ? undefined : { scale: holding ? 0.97 : 1 }} transition={{ duration: 0.3, ease: EASE }}>
+                <CheckButton
+                  className="mt-3 touch-none select-none [-webkit-touch-callout:none]"
+                  inside={inside}
+                  again={Boolean(outAt)}
+                  aria-label={inside ? 'Hold to check out' : 'Hold to check in'}
+                  onPointerDown={(event) => {
+                    event.currentTarget.setPointerCapture?.(event.pointerId);
+                    press();
+                  }}
+                  onPointerUp={release}
+                  onPointerCancel={release}
+                  onLostPointerCapture={release}
+                  onKeyDown={(event) => {
+                    if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) {
+                      event.preventDefault();
+                      press();
+                    }
+                  }}
+                  onKeyUp={(event) => (event.key === ' ' || event.key === 'Enter') && release()}
+                  onContextMenu={(event) => event.preventDefault()}
+                  layer={
+                    <motion.span aria-hidden="true" className="absolute inset-0 origin-left bg-white/25" style={{ scaleX: progress }} />
+                  }
+                >
+                  {holding ? 'Keep holding' : undefined}
+                </CheckButton>
+              </motion.div>
+            </div>
+          </div>
+        </Rise>
+
+        <div className="mt-8 h-14">
+          {open ? (
+            <motion.div
+              initial={reduce ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, ease: EASE }}
+              className="flex flex-col items-center gap-2"
+            >
+              <p className="text-[16px] font-semibold text-ink dark:text-white">Now you can scroll</p>
+              <motion.span
+                aria-hidden="true"
+                animate={reduce ? undefined : { y: [0, 6, 0] }}
+                transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
+                className="grid h-8 w-8 place-items-center rounded-full border border-ink/15 text-ink dark:border-white/20 dark:text-white"
+              >
+                <ArrowDown className="h-4 w-4" />
+              </motion.span>
+            </motion.div>
+          ) : (
+            <p className="text-[14px] text-muted dark:text-white/55">The rest of the page opens once you are in.</p>
+          )}
         </div>
       </div>
     </section>
@@ -652,36 +840,51 @@ function AttendanceScreen() {
   );
 }
 
-function WorkScreen() {
-  const rows = [
-    ['Sita Das', 50, 54],
-    ['Ravi Kumar', 50, 46],
-    ['Pooja Sahoo', 40, 40],
+// Departments as the app draws them: the manager, the assistant managers
+// under them, and each team.
+function DepartmentScreen() {
+  const teams = [
+    ['Sita Das', 'Content Integration', ['Ravi Kumar', 'Pooja Sahoo', 'Amit Rout']],
+    ['Nila Mishra', 'Research', ['Arun Nayak', 'Megha Panda']],
   ];
+  const initials = (name) =>
+    name
+      .split(' ')
+      .map((part) => part[0])
+      .join('');
   return (
-    <div className="overflow-hidden rounded-md border border-line bg-surface text-[13px]">
-      <div className="grid grid-cols-[1.4fr_repeat(3,1fr)] border-b border-line bg-bg px-3 py-2 text-[12px] text-muted">
-        <span>Sourcing, 4 Dec</span>
-        <span className="text-right">Target</span>
-        <span className="text-right">Done</span>
-        <span className="text-right">+/-</span>
+    <div className="rounded-md border border-line bg-bg p-4 text-[13px]" aria-hidden="true">
+      <div className="mx-auto flex w-fit items-center gap-2.5 rounded-lg border border-line bg-surface px-3 py-2 shadow-sm">
+        <span className="grid h-8 w-8 place-items-center rounded-full bg-accent text-[11px] font-semibold text-white">AP</span>
+        <span>
+          <span className="block font-semibold">Asha Patnaik</span>
+          <span className="block text-[11px] text-muted">Manager</span>
+        </span>
       </div>
-      {rows.map(([name, target, done]) => {
-        const diff = done - target;
-        return (
-          <div key={name} className="grid grid-cols-[1.4fr_repeat(3,1fr)] border-b border-line px-3 py-2.5 tabular-nums last:border-b-0">
-            <span className="truncate font-medium">{name}</span>
-            <span className="text-right">{target}</span>
-            <span className="text-right">{done}</span>
-            <span className={`text-right font-semibold ${diff > 0 ? 'text-approved' : diff < 0 ? 'text-rejected' : 'text-muted'}`}>
-              {diff > 0 ? `+${diff}` : diff || '0'}
-            </span>
+      {/* The branches */}
+      <div className="relative mx-auto h-6 w-1/2">
+        <span className="absolute left-1/2 top-0 h-3 w-px bg-accent/50" />
+        <span className="absolute inset-x-0 top-3 h-px bg-accent/50" />
+        <span className="absolute left-0 top-3 h-3 w-px bg-accent/50" />
+        <span className="absolute right-0 top-3 h-3 w-px bg-accent/50" />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        {teams.map(([lead, department, members]) => (
+          <div key={department} className="rounded-lg border border-line bg-surface p-2.5">
+            <p className="truncate font-semibold">{lead}</p>
+            <p className="truncate text-[11px] text-accent">Assistant manager, {department}</p>
+            <ul className="mt-2 space-y-1">
+              {members.map((name) => (
+                <li key={name} className="flex items-center gap-2 rounded-md bg-bg px-2 py-1">
+                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-accent-soft text-[9px] font-semibold text-accent">
+                    {initials(name)}
+                  </span>
+                  <span className="truncate text-[12px]">{name}</span>
+                </li>
+              ))}
+            </ul>
           </div>
-        );
-      })}
-      <div className="flex items-center gap-2 border-t border-line bg-bg px-3 py-2.5 text-[12px]">
-        <Lock className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
-        <span className="text-muted">Private: only Content Integration sees this sheet</span>
+        ))}
       </div>
     </div>
   );
@@ -736,30 +939,26 @@ const TRACKERS = [
   {
     number: '02',
     name: 'Attendance',
-    title: 'Check in at ten. Out at six.',
-    body: 'Eight hours make Present. Leave early and it is a half day. Forgot to check out? Regularize the day and your approver puts it right.',
-    points: ['A month calendar, the way Zoho People draws it', 'Who is In, Out or yet to check in', 'Three regularizations a month'],
+    title: 'In, out, and every hour between.',
+    body: 'Check in from the office or from home and check out on the way back. Eight hours make a full day. Missed a check out? Ask to regularize it.',
+    points: ['Every day of the month at a glance', 'Who is in, out or yet to check in', 'Regularize a missed day, three times a month'],
     Screen: AttendanceScreen,
   },
   {
     number: '03',
-    name: 'Work tracker',
-    title: 'The team sheet, without the sheet.',
-    body: 'Team leads set daily targets, everyone fills in what they did, and plus or minus shows at a glance. It exports cell for cell.',
-    points: [
-      'Targets by work type, per person, per day',
-      'Comments and what came of the work',
-      'Private to the department unless its AM opens it',
-    ],
-    Screen: WorkScreen,
-  },
-  {
-    number: '04',
     name: 'Time tracker',
     title: 'Every hour has a home.',
     body: 'Log time against projects and jobs, mark it billable or not, and send the week for approval. Reports group it any way you need.',
     points: ['Projects, jobs and estimates', 'Weekly timesheets with approval', 'Reports by project, job, person or date'],
     Screen: TimeScreen,
+  },
+  {
+    number: '04',
+    name: 'Departments',
+    title: 'Everyone in the right place.',
+    body: 'Departments, their assistant managers and their people, drawn as a tree. Each request finds its approver on its own.',
+    points: ['A tree for every department', 'Requests go to the right approver', 'Nobody joins without approval'],
+    Screen: DepartmentScreen,
   },
 ];
 
@@ -791,7 +990,11 @@ function StackCard({ tracker, index, count, progress, stacked }) {
       >
         {/* Dims the card as the next one covers it; the card itself stays solid. */}
         {stacked && (
-          <motion.span aria-hidden="true" style={{ opacity: shade }} className="pointer-events-none absolute inset-0 z-10 bg-[#04060c]" />
+          <motion.span
+            aria-hidden="true"
+            style={{ opacity: shade }}
+            className="pointer-events-none absolute inset-0 z-10 bg-[#d6e0f7] dark:bg-[#04060c]"
+          />
         )}
         {/* A thin blue light along the top edge. */}
         <span
@@ -842,7 +1045,7 @@ function Trackers() {
           </p>
           <div className="lg:col-span-9">
             <Lines
-              text="Four trackers, one sign-in."
+              text="The whole day, one sign-in."
               accent="one sign-in."
               className="text-[40px] font-semibold leading-[1.05] tracking-[-0.03em] sm:text-[56px]"
               id="trackers-title"
@@ -876,10 +1079,10 @@ function Trackers() {
 
 const DAY = [
   ['10:02', 'Check in from Home', 'The clock starts. Your team sees you are In.', 'Attendance'],
-  ['10:20', 'See today’s target', '50 pieces of Sourcing, set by your team lead last night.', 'Work tracker'],
+  ['10:20', 'Plan the day', 'Two jobs on this month’s project, about six hours between them.', 'Time tracker'],
   ['12:45', 'Ask for Friday off', 'One day of casual leave. Sita gets the mail and approves it.', 'Leave tracker'],
   ['15:10', 'Log two hours', 'Feeds clean-up, billable, against this month’s project.', 'Time tracker'],
-  ['17:40', 'Fill in what you did', '46 done, 4 to go, with a note on what came of it.', 'Work tracker'],
+  ['17:40', 'Send the week', '31 hours and 40 minutes, off to Sita for approval.', 'Time tracker'],
   ['18:04', 'Check out', '8 hours and 2 minutes. A full day, Present.', 'Attendance'],
 ];
 
@@ -942,21 +1145,17 @@ const ROLES = [
   {
     title: 'Employee',
     opens: 'Opens on your day',
-    points: ['Check in and out, regularize a day', 'Apply for leave and see what is left', 'Your targets, your hours, your team'],
+    points: ['Check in and out, regularize a day', 'Apply for leave and see what is left', 'Log your hours and send the week'],
   },
   {
     title: 'Assistant manager',
     opens: 'Opens on your department',
-    points: [
-      'Approve leave, regularizations and timesheets',
-      'Run the work sheet and set targets',
-      'Make the department’s work public or private',
-    ],
+    points: ['Approve leave, regularizations and timesheets', 'See who is in, out or away today', 'Keep the team calendar in view'],
   },
   {
     title: 'Manager',
     opens: 'Opens on every department',
-    points: ['Add departments and their assistant managers', 'Approve the assistant managers', 'See work a department chose to share'],
+    points: ['Add departments and their assistant managers', 'Approve the assistant managers', 'Reports across every department'],
   },
 ];
 
@@ -1026,13 +1225,13 @@ function Privacy() {
           </p>
           <Lines
             id="privacy-title"
-            text="Your work stays in your department."
-            accent="your department."
+            text="Each person sees their own part."
+            accent="own part."
             className="mt-6 text-[40px] font-semibold leading-[1.05] tracking-[-0.03em] sm:text-[56px] [&_.text-accent]:text-[#8aa4ff]"
           />
           <Rise delay={0.15}>
             <p className="mt-5 max-w-md text-[18px] leading-relaxed text-white/65">
-              Nobody in another department opens your sheet. Managers and HR see it only when your assistant manager makes it public.
+              What you can open depends on your place in the team, and every request goes only to the people who approve it.
             </p>
           </Rise>
         </div>
@@ -1109,7 +1308,7 @@ function Footer({ home }) {
         <div className="md:col-span-5">
           <Mark light />
           <p className="mt-4 max-w-xs text-[15px] leading-relaxed text-white/55">
-            Leave, attendance, work and time for Contify. Made in Bhubaneswar, Odisha.
+            Leave, attendance and time for Contify. Made in Bhubaneswar, Odisha.
           </p>
         </div>
         <nav aria-label="Footer" className="text-[15px] md:col-span-3 md:col-start-7">
@@ -1167,12 +1366,29 @@ function Footer({ home }) {
   );
 }
 
+// The page's Lenis while it runs, so a link can scroll to a part that has
+// only just opened.
+let smooth = null;
+
+function goTo(id) {
+  const go = () => {
+    const element = document.getElementById(id);
+    if (!element) return;
+    if (smooth) {
+      smooth.resize();
+      smooth.scrollTo(element, { offset: -24 });
+    } else element.scrollIntoView({ behavior: 'smooth' });
+  };
+  requestAnimationFrame(() => requestAnimationFrame(go));
+}
+
 // Smooth scrolling for this page only (Lenis), off for reduced motion. The
 // app's own pages keep the browser's scroll.
 function useSmoothScroll() {
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
     const lenis = new Lenis({ duration: 1.15, smoothWheel: true, anchors: { offset: -24 } });
+    smooth = lenis;
     let frame = requestAnimationFrame(function step(time) {
       lenis.raf(time);
       frame = requestAnimationFrame(step);
@@ -1180,6 +1396,7 @@ function useSmoothScroll() {
     return () => {
       cancelAnimationFrame(frame);
       lenis.destroy();
+      smooth = null;
     };
   }, []);
 }
@@ -1187,19 +1404,26 @@ function useSmoothScroll() {
 export default function Landing() {
   const { user } = useAuth();
   const home = user ? homeOf(user) : null;
+  const [opened, setOpened] = useState(() => Boolean(savedIn()));
+  const onOpen = () => setOpened(true);
   useSmoothScroll();
   return (
     <div className="min-h-dvh overflow-x-clip bg-bg text-ink">
-      <Nav home={home} />
+      <Nav home={home} opened={opened} onOpen={onOpen} />
       <Hero home={home} />
       <main>
-        <Trackers />
-        <Day />
-        <Roles />
-        <Privacy />
-        <Closing home={home} />
+        <Gate open={opened} onOpen={onOpen} />
+        {opened && (
+          <>
+            <Trackers />
+            <Day />
+            <Roles />
+            <Privacy />
+            <Closing home={home} />
+          </>
+        )}
       </main>
-      <Footer home={home} />
+      {opened && <Footer home={home} />}
     </div>
   );
 }

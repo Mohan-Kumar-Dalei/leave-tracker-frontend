@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { LogIn, LogOut } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { CheckButton } from '../../components/CheckButton';
 import { MandalaBackdrop } from '../../components/MandalaCorner';
 import { Button, Dialog, FormError, Spinner, inputClass } from '../../components/ui';
 import { api, toQuery } from '../../lib/api';
@@ -310,9 +310,8 @@ export function RegularizeDialog({ day: given = null, left: givenLeft, limit: gi
 export const timeOf24 = (iso) =>
   new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: OFFICE_ZONE });
 
-// Check-in on the Home profile card, as Zoho People shows it: the time
-// since the day's first check-in (or the hours so far), and the button: a
-// square one, green to check in and red to check out, with no shadow.
+// Check-in on the Home profile card: the time since the day's first
+// check-in (or the hours so far), and the check-in button.
 export function ProfileCheckIn() {
   const { data: status } = useAttendanceStatus();
   const check = useCheck();
@@ -321,7 +320,6 @@ export function ProfileCheckIn() {
   if (!status) return <div className="mx-auto mt-3 h-[92px] w-full animate-pulse rounded-lg bg-sunken" />;
   const inside = status.checkedIn;
   const shown = inside ? stopwatch(seconds) : `${hoursText(status.minutes)}:00`;
-  const colour = inside ? 'var(--color-rejected)' : 'var(--color-approved)';
   return (
     <div className="mt-3">
       <p className="font-mono text-xl font-semibold tabular-nums">{shown}</p>
@@ -332,25 +330,14 @@ export function ProfileCheckIn() {
             ? `Checked out at ${timeOf(sessions[sessions.length - 1].out)}`
             : 'Yet to check in'}
       </p>
-      <button
-        type="button"
+      <CheckButton
+        className="mt-3"
+        inside={inside}
+        again={sessions.length > 0}
+        pending={check.isPending}
         disabled={check.isPending}
         onClick={() => check.mutate(inside ? 'check-out' : 'check-in')}
-        className="group relative mt-3 inline-flex h-11 w-full items-center justify-center gap-2.5 overflow-hidden rounded-md text-[14px] font-semibold text-white transition-[filter,transform] duration-200 hover:brightness-110 active:scale-[0.98] disabled:opacity-70 motion-reduce:transition-none"
-        style={{
-          background: `linear-gradient(135deg, color-mix(in oklab, ${colour} 78%, white), ${colour} 55%, color-mix(in oklab, ${colour} 80%, black))`,
-        }}
-      >
-        {/* A light that sweeps across on hover. */}
-        <span
-          className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/35 to-transparent transition-transform duration-700 group-hover:translate-x-[300%] motion-reduce:hidden"
-          aria-hidden="true"
-        />
-        <span className="grid h-7 w-7 place-items-center rounded bg-white/20 ring-1 ring-white/30" aria-hidden="true">
-          {check.isPending ? <Spinner /> : inside ? <LogOut className="h-4 w-4" /> : <LogIn className="h-4 w-4" />}
-        </span>
-        {inside ? 'Check out' : sessions.length ? 'Check in again' : 'Check in'}
-      </button>
+      />
     </div>
   );
 }

@@ -6,19 +6,20 @@ import {
   ChevronRight,
   ChevronUp,
   Download,
+  FileText,
   ExternalLink,
-  Globe,
-  Lock,
   MessageSquare,
   MessageSquarePlus,
+  MoreHorizontal,
   Pencil,
   Plus,
   Search,
+  Shapes,
   Target,
   Trash2,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { Tabs } from '../../components/Tabs';
 import { SheetGrid } from './SheetGrid';
@@ -1584,9 +1585,8 @@ function MyOutcomes({ entries, me, when, dayNotes = [] }) {
   );
 }
 
-/* For a manager over several departments: each department with its people
-   and the month so far, to pick one; and a department whose work tracker is
-   off, with the switch to turn it on. */
+/* For an assistant manager over several departments: each one with its
+   people and the month so far, to pick one. */
 
 function DepartmentsOverview({ items, current, onPick }) {
   return (
@@ -1607,7 +1607,7 @@ function DepartmentsOverview({ items, current, onPick }) {
           </thead>
           <tbody>
             {items.map((item) => {
-              const share = item.on && item.target > 0 ? Math.round((item.achieved / item.target) * 100) : null;
+              const share = item.target > 0 ? Math.round((item.achieved / item.target) * 100) : null;
               const picked = item.name === current;
               return (
                 <tr
@@ -1621,12 +1621,10 @@ function DepartmentsOverview({ items, current, onPick }) {
                     </button>
                   </td>
                   <td className="px-2 py-2.5 text-right tabular-nums">{item.people}</td>
-                  <td className="px-2 py-2.5 text-right tabular-nums">{item.on ? item.target : '—'}</td>
-                  <td className="px-2 py-2.5 text-right tabular-nums">{item.on ? item.achieved : '—'}</td>
+                  <td className="px-2 py-2.5 text-right tabular-nums">{item.target}</td>
+                  <td className="px-2 py-2.5 text-right tabular-nums">{item.achieved}</td>
                   <td className="px-4 py-2.5 sm:px-5">
-                    {!item.on ? (
-                      <span className="rounded-full bg-cancelled-soft px-2 py-0.5 text-xs text-cancelled">Work tracker off</span>
-                    ) : share === null ? (
+                    {share === null ? (
                       <span className="text-xs text-muted">No targets yet</span>
                     ) : (
                       <span className="flex items-center gap-2">
@@ -1650,84 +1648,68 @@ function DepartmentsOverview({ items, current, onPick }) {
   );
 }
 
-function DepartmentOff({ item, onBack, onTurnedOn }) {
-  const queryClient = useQueryClient();
-  const toast = useToast();
-  const turnOn = useMutation({
-    mutationFn: () => api.patch(`/departments/${item.id}/work-tracker`, { on: true }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['work'] });
-      toast.success('Work tracker on', `${item.name} can use the work tracker now.`);
-      onTurnedOn(item.name);
-    },
-    onError: (issue) => toast.error('Could not turn it on', issue.message),
-  });
+// The page's less used actions, behind one button: work types, row order
+// and the exports. Closes on a pick, a click outside or Escape.
+function MoreMenu({ items }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (event) => !box.current?.contains(event.target) && setOpen(false);
+    const key = (event) => event.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('mousedown', away);
+      document.removeEventListener('keydown', key);
+    };
+  }, [open]);
+  if (!items.length) return null;
   return (
-    <Panel className="px-5 py-10 text-center">
-      <p className="text-base font-semibold">The work tracker is off for {item.name}</p>
-      <p className="mx-auto mt-1 max-w-md text-sm text-muted">
-        {item.people} {item.people === 1 ? 'person' : 'people'} in this department. Turn it on and they get the team sheet, targets and
-        their own day to fill in.
-      </p>
-      <div className="mt-5 flex justify-center gap-2">
-        <Button variant="secondary" onClick={onBack}>
-          Back
-        </Button>
-        <Button onClick={() => turnOn.mutate()} loading={turnOn.isPending}>
-          Turn it on
-        </Button>
-      </div>
-    </Panel>
-  );
-}
-
-// The assistant manager's switch: Private keeps the department's work to its
-// own people; Public lets its managers and HR see it too. Only they see it.
-function VisibilitySwitch({ department, visibility }) {
-  const queryClient = useQueryClient();
-  const toast = useToast();
-  const change = useMutation({
-    mutationFn: (open) => api.patch('/work/visibility', { department, public: open }),
-    onSuccess: (_data, open) => {
-      queryClient.invalidateQueries({ queryKey: ['work'] });
-      toast.success(
-        open ? 'Work is public' : 'Work is private',
-        open ? "Managers and HR can now see this department's work." : 'Only this department can see its work now.',
-      );
-    },
-    onError: (error) => toast.error("Couldn't change it", error.message),
-  });
-  const open = visibility.public;
-  const options = [
-    [false, 'Private', Lock, 'Only this department sees its work'],
-    [true, 'Public', Globe, "Managers and HR see this department's work too"],
-  ];
-  return (
-    <span
-      role="group"
-      aria-label="Who sees the work"
-      className="inline-flex h-10 overflow-hidden rounded-lg border border-line bg-surface text-sm font-medium"
-    >
-      {options.map(([value, label, Icon, title], index) => {
-        const on = open === value;
-        return (
-          <button
-            key={label}
-            type="button"
-            title={title}
-            aria-pressed={on}
-            disabled={change.isPending || on}
-            onClick={() => change.mutate(value)}
-            className={`inline-flex items-center gap-1.5 px-3 transition-colors ${index ? 'border-l border-line' : ''} ${
-              on ? (value ? 'bg-approved-soft text-approved' : 'bg-accent-soft text-accent') : 'text-muted hover:bg-sunken hover:text-ink'
-            } disabled:cursor-default`}
-          >
-            <Icon className="h-4 w-4" aria-hidden="true" />
-            {label}
-          </button>
-        );
-      })}
-    </span>
+    <div ref={box} className="relative">
+      <Button variant="secondary" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((now) => !now)}>
+        <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+        More
+        <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+      </Button>
+      {open && (
+        <div
+          role="menu"
+          className="absolute right-0 top-full z-30 mt-1.5 w-60 overflow-hidden rounded-lg border border-line bg-surface py-1 shadow-[0_16px_40px_-16px_rgb(0_0_0/0.35)] animate-pop-in"
+        >
+          {items.map(({ label, hint, icon: Icon, onClick, href, divider }) => {
+            const look = `flex w-full items-start gap-2.5 px-3 py-2 text-left text-sm hover:bg-sunken ${divider ? 'border-t border-line' : ''}`;
+            const body = (
+              <>
+                <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+                <span className="min-w-0">
+                  <span className="block font-medium">{label}</span>
+                  {hint && <span className="block text-xs text-muted">{hint}</span>}
+                </span>
+              </>
+            );
+            return href ? (
+              <a key={label} role="menuitem" href={href} download className={look} onClick={() => setOpen(false)}>
+                {body}
+              </a>
+            ) : (
+              <button
+                key={label}
+                type="button"
+                role="menuitem"
+                className={look}
+                onClick={() => {
+                  setOpen(false);
+                  onClick();
+                }}
+              >
+                {body}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -1735,8 +1717,6 @@ export default function WorkTracker() {
   const { user } = useAuth();
   const [month, setMonth] = useState(null);
   const [department, setDepartment] = useState(null);
-  // A department picked whose work tracker is off (it has no sheet to show).
-  const [offPick, setOffPick] = useState(null);
   // The work tracker opens on the dashboard.
   const [tab, setTab] = useState('dashboard');
   const [opened, setOpened] = useState(null);
@@ -1776,13 +1756,7 @@ export default function WorkTracker() {
 
   const me = sheet.people.find((person) => person.id === user.id);
   const departmentList = overview?.items?.length ? overview.items : sheet.departments.map((name) => ({ id: name, name, on: true }));
-  const pickDepartment = (item) => {
-    if (!item) return;
-    if (item.on) {
-      setOffPick(null);
-      setDepartment(item.name);
-    } else setOffPick(item);
-  };
+  const pickDepartment = (item) => item && setDepartment(item.name);
   // Someone not on this sheet (a manager looking at another department) has
   // no day of their own to fill in.
   const shownTab = me || tab !== 'mine' ? tab : 'dashboard';
@@ -1801,50 +1775,47 @@ export default function WorkTracker() {
       <div className="shrink-0">
         <PageHeading
           title="Work tracker"
-          // A department with the work tracker off has nothing to set or export.
           actions={
-            offPick ? null : (
-              <>
-                {sheet.visibility?.canChange && <VisibilitySwitch department={sheet.department} visibility={sheet.visibility} />}
-                {sheet.canManageTypes && shownTab === 'sheet' && (
-                  <Button variant="secondary" onClick={() => setOrdering(true)}>
-                    <ArrowUpDown className="h-4 w-4" aria-hidden="true" />
-                    Row order
-                  </Button>
-                )}
-                {sheet.canLead && (
-                  <Button variant="secondary" onClick={() => setTypesOpen(true)}>
-                    Work types
-                  </Button>
-                )}
-                {sheet.canLead && (
-                  <Button onClick={() => setSetting(true)}>
-                    <Target className="h-4 w-4" aria-hidden="true" />
-                    Set targets
-                  </Button>
-                )}
-                <span className="inline-flex h-10 overflow-hidden rounded-lg border border-line bg-surface text-sm font-medium">
-                  <a
-                    href={exportHref}
-                    download
-                    title="Excel, with the sheet's colours, formulas and comments"
-                    className="inline-flex items-center gap-2 px-3.5 hover:bg-sunken"
-                  >
-                    <Download className="h-4 w-4" aria-hidden="true" />
-                    Export sheet
-                  </a>
-                  <a
-                    href={csvHref}
-                    download
-                    title="CSV: the plain numbers, without colours"
-                    aria-label="Export the sheet as CSV"
-                    className="inline-flex items-center border-l border-line px-3 text-muted hover:bg-sunken hover:text-ink"
-                  >
-                    CSV
-                  </a>
-                </span>
-              </>
-            )
+            <>
+              {sheet.canLead && (
+                <Button onClick={() => setSetting(true)}>
+                  <Target className="h-4 w-4" aria-hidden="true" />
+                  Set targets
+                </Button>
+              )}
+              <MoreMenu
+                items={[
+                  ...(sheet.canLead
+                    ? [
+                        {
+                          label: 'Work types',
+                          hint: 'The kinds of work and what comes of them',
+                          icon: Shapes,
+                          onClick: () => setTypesOpen(true),
+                        },
+                      ]
+                    : []),
+                  ...(sheet.canManageTypes
+                    ? [
+                        {
+                          label: 'Row order',
+                          hint: 'Who comes first on the team sheet',
+                          icon: ArrowUpDown,
+                          onClick: () => setOrdering(true),
+                        },
+                      ]
+                    : []),
+                  {
+                    label: 'Export to Excel',
+                    hint: "With the sheet's colours, formulas and comments",
+                    icon: Download,
+                    href: exportHref,
+                    divider: sheet.canLead || sheet.canManageTypes,
+                  },
+                  { label: 'Export as CSV', hint: 'The plain numbers', icon: FileText, href: csvHref },
+                ]}
+              />
+            </>
           }
         >
           Daily targets and what everyone achieved, like the team sheet. Plus means more than the target, minus means less.
@@ -1871,12 +1842,12 @@ export default function WorkTracker() {
             {departmentList.length > 1 && (
               <SelectBox
                 aria-label="Department"
-                value={offPick?.name ?? sheet.department}
+                value={sheet.department}
                 onChange={(event) => pickDepartment(departmentList.find((item) => item.name === event.target.value))}
               >
                 {departmentList.map((item) => (
                   <option key={item.id} value={item.name}>
-                    {`${item.name}${item.people !== undefined ? ` · ${item.people}` : ''}${item.on ? '' : ' (off)'}`}
+                    {`${item.name}${item.people !== undefined ? ` · ${item.people}` : ''}`}
                   </option>
                 ))}
               </SelectBox>
@@ -1896,17 +1867,7 @@ export default function WorkTracker() {
         </div>
       </div>
 
-      {offPick ? (
-        <DepartmentOff
-          key={offPick.id}
-          item={offPick}
-          onBack={() => setOffPick(null)}
-          onTurnedOn={(name) => {
-            setOffPick(null);
-            setDepartment(name);
-          }}
-        />
-      ) : shownTab === 'sheet' ? (
+      {shownTab === 'sheet' ? (
         <div className="h-[78dvh] min-h-[420px] lg:h-auto lg:min-h-0 lg:flex-1">
           {sheet.people.length === 0 ? (
             <Empty title="Nobody here yet">People in this department appear here.</Empty>

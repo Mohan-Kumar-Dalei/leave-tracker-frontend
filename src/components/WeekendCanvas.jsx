@@ -5,9 +5,9 @@ import { useEffect, useRef } from 'react';
 // beginor/webgl-clouds), mountains far off in the haze, a meadow of real
 // grass, trees, someone resting under the nearest one, and birds.
 //
-// It follows the clock: day, then evening from 5 to 7 (the sun goes down, the
-// light turns gold, then dusk), then night from 7 (moon and stars) until
-// dawn at 5 to 6.
+// It follows the clock: day, then evening from 5 (the sun goes down to the
+// hills and the light turns gold, held from 5:30 to 7), then night coming
+// slowly from 7 to 7:45 (moon and stars) until dawn at 5 to 6.
 //
 // All plain WebGL:
 //   1. one quad for the sky, clouds, birds, mountains and the ground;
@@ -431,8 +431,8 @@ void main() {
 
 // The light of the hour: 0 to 1 for night and for the golden hour, where the
 // sun (or moon) is, and the colour the land is lit with. Day until 5, evening
-// from 5 to 7 (golden light, the sun going down, then dusk), night from 7,
-// dawn from 5 to 6 in the morning.
+// from 5 (golden from 5:30 to 7), night coming slowly from 7 to 7:45, dawn
+// from 5 to 6 in the morning.
 function lightAt(hour) {
   const smooth = (a, b, x) => {
     const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -441,11 +441,13 @@ function lightAt(hour) {
   let night;
   let dusk;
   let sunY;
-  if (hour >= 17 && hour < 19) {
-    const e = (hour - 17) / 2;
-    night = smooth(0.62, 1, e);
-    dusk = smooth(0, 0.35, e) * (1 - smooth(0.75, 1, e));
-    sunY = 0.8 - 0.62 * e;
+  if (hour >= 17 && hour < 19.75) {
+    // From 5 the light turns gold and the sun goes down to the hills by 5:30;
+    // it stays a golden evening until 7, then night comes slowly by 7:45.
+    const evening = smooth(17, 17.5, hour);
+    night = smooth(19, 19.75, hour);
+    dusk = evening * (1 - night);
+    sunY = 0.8 - 0.62 * evening - 0.1 * night;
   } else if (hour >= 5 && hour < 6) {
     const e = hour - 5;
     night = 1 - smooth(0, 0.7, e);

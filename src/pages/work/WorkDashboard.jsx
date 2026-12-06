@@ -98,21 +98,6 @@ function TargetCell({ row, date }) {
   );
 }
 
-// What came of the work (Fixed, Working fine...), added up by label.
-const tally = (into, breakdown = []) => {
-  for (const line of breakdown) {
-    const key = line.label.trim();
-    into.set(key, (into.get(key) ?? 0) + (line.count ?? 0));
-  }
-  return into;
-};
-
-function Outcomes({ counts, className = '' }) {
-  const list = [...counts].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
-  if (!list.length) return null;
-  return <p className={`text-xs text-muted ${className}`}>{list.map(([label, n]) => `${label} ${n}`).join(' · ')}</p>;
-}
-
 // The kind of work an entry is (Sourcing...), and its full name.
 const kindOf = (entry) => entry.category || entry.task;
 const nameOf = (entry) =>
@@ -133,37 +118,6 @@ function CommentsButton({ said, title, onOpen }) {
     </button>
   );
 }
-
-// Where the work is done: the sheets or pages its leads gave, as links.
-function Places({ places }) {
-  if (!places.size) return null;
-  return (
-    <p className="mt-1 flex flex-wrap gap-x-2 text-xs text-muted">
-      {[...places.values()].map((place) =>
-        place.url ? (
-          <a
-            key={place.key}
-            href={place.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(event) => event.stopPropagation()}
-            className="text-accent hover:underline"
-          >
-            {place.name || 'Sheet'} ↗
-          </a>
-        ) : (
-          <span key={place.key}>{place.name}</span>
-        ),
-      )}
-    </p>
-  );
-}
-const placeOf = (entry, places) => {
-  if (!entry.sourceName && !entry.sourceUrl) return places;
-  const key = `${entry.sourceName}|${entry.sourceUrl}`;
-  if (!places.has(key)) places.set(key, { key, name: entry.sourceName, url: entry.sourceUrl });
-  return places;
-};
 
 // A ring that fills as the work gets done.
 function Ring({ share, size = 96 }) {
@@ -383,12 +337,8 @@ function TeamDashboard({ sheet, me, notes, search = '', onComments }) {
         unfilled: 0,
         days: 0,
         by: new Set(),
-        outcomes: new Map(),
-        places: new Map(),
       };
       row.target += entry.target ?? 0;
-      tally(row.outcomes, entry.breakdown);
-      placeOf(entry, row.places);
       if (entry.targetBy) row.by.add(sheet.assigners?.[entry.targetBy] ?? 'Someone');
       row.days += 1;
       if (entry.achieved === null || entry.achieved === undefined) row.unfilled += entry.date < sheet.today ? 1 : 0;
@@ -720,32 +670,20 @@ export function MyDashboard({ sheet, me, notes, onComments }) {
   const achieved = mine.reduce((sum, entry) => sum + (entry.achieved ?? 0), 0);
   const unfilled = mine.filter((entry) => statusOf(entry) === 'missing').length;
 
-  // Each piece of work: the total given, by whom, and how much is done.
+  // Each piece of work: the total given and how much is done. Only the
+  // totals and a bar, as in By work, so the list stays short.
   const byWork = [
     ...mine
       .reduce((map, entry) => {
-        const item = map.get(entry.task) ?? {
-          task: entry.task,
-          target: 0,
-          due: 0,
-          achieved: 0,
-          days: 0,
-          from: new Map(),
-          outcomes: new Map(),
-          places: new Map(),
-        };
-        tally(item.outcomes, entry.breakdown);
-        placeOf(entry, item.places);
+        const item = map.get(entry.task) ?? { task: entry.task, target: 0, due: 0, achieved: 0, days: 0 };
         item.target += entry.target ?? 0;
         if (counts(entry)) item.due += entry.target ?? 0;
         item.achieved += entry.achieved ?? 0;
         item.days += 1;
-        const name = by(entry);
-        item.from.set(name, (item.from.get(name) ?? 0) + (entry.target ?? 0));
         return map.set(entry.task, item);
       }, new Map())
       .values(),
-  ];
+  ].sort((a, b) => b.target - a.target);
 
   return (
     <div className="space-y-4">
@@ -820,16 +758,9 @@ export function MyDashboard({ sheet, me, notes, onComments }) {
                     </span>
                   </div>
                   <Bar done={item.achieved} of={item.due || item.target} />
-                  <p className="mt-1.5 text-xs text-muted">
-                    {[...item.from]
-                      .filter(([name]) => name !== '—')
-                      .map(([name, amount]) => `${amount} from ${name}`)
-                      .join(' · ') || `${item.target} target`}
-                    {' · '}
+                  <p className="mt-1 text-xs text-muted">
                     {item.days} {item.days === 1 ? 'day' : 'days'}
                   </p>
-                  <Outcomes counts={item.outcomes} className="mt-2" />
-                  <Places places={item.places} />
                 </li>
               ))}
             </ul>

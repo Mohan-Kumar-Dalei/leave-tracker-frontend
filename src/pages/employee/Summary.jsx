@@ -122,7 +122,9 @@ function BalanceCard({ balance, index = 0, count = 1, className = '' }) {
   const low = leaveType.tracksBalance && available <= 0;
 
   return (
-    <div className={`relative isolate flex flex-col overflow-hidden rounded-xl border border-line bg-surface p-4 shadow-card ${className}`}>
+    <div
+      className={`relative isolate flex min-h-40 flex-col overflow-hidden rounded-xl border border-line bg-surface p-4 shadow-card ${className}`}
+    >
       {/* A mandala in the spirit of Odisha's jhoti chita, shared with the card
           beside it, with a faint layer of the card colour over it so the text
           stays easy to read. */}
@@ -382,7 +384,7 @@ export default function Summary() {
                 : Array.from({ length: 5 }, (_, index) => (
                     <div
                       key={index}
-                      className={`h-36 animate-pulse rounded-lg bg-sunken motion-reduce:animate-none ${cardSpan(index, 5)}`}
+                      className={`h-40 animate-pulse rounded-xl bg-sunken motion-reduce:animate-none ${cardSpan(index, 5)}`}
                     />
                   ))}
             </div>

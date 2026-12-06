@@ -1,6 +1,6 @@
 import { isManager, ManagerBadge } from './OrgTrees';
 import { useQuery } from '@tanstack/react-query';
-import { BadgeCheck, Building2, Mail, MapPin, Phone, Search, Sun, UserRound } from 'lucide-react';
+import { BadgeCheck, Building2, Mail, MapPin, Phone, Search, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
 import { slashDate } from '../lib/dates';
@@ -78,14 +78,7 @@ export function LeaveTag({ leave: given, short = false, className = '' }) {
 
 // The weekend: everyone is off, so everyone gets a sunny tag instead of leave.
 export function WeekendTag({ className = '' }) {
-  return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-md bg-[#f2a93b]/15 px-1.5 py-0.5 text-xs font-medium text-[#a8650b] dark:text-[#f5c26b] ${className}`}
-    >
-      <Sun className="h-3 w-3" aria-hidden="true" />
-      Weekend
-    </span>
-  );
+  return <span className={`inline-block text-xs font-medium text-[#a8650b] dark:text-[#f5c26b] ${className}`}>Weekend</span>;
 }
 
 // Today's tag: the weekend for everyone, else their leave, if any.

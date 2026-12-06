@@ -317,7 +317,21 @@ export function ProfileCheckIn() {
   const check = useCheck();
   const sessions = status?.record?.sessions ?? [];
   const seconds = useSince(status?.checkedIn ? sessions[0]?.in : null, status);
-  if (!status) return <div className="mx-auto mt-3 h-[92px] w-full animate-pulse rounded-lg bg-sunken" />;
+  // While it loads, the same lines and button, kept invisible, so nothing
+  // below moves when the real ones arrive.
+  if (!status) {
+    return (
+      <div className="mt-3" aria-busy="true">
+        <p className="font-mono text-xl font-semibold tabular-nums">
+          <span className="animate-pulse rounded bg-sunken text-transparent motion-reduce:animate-none">00:00:00</span>
+        </p>
+        <p className="text-[12px] text-transparent" aria-hidden="true">
+          Yet to check in
+        </p>
+        <CheckButton className="invisible mt-3" inside={false} disabled tabIndex={-1} aria-hidden="true" />
+      </div>
+    );
+  }
   const inside = status.checkedIn;
   const shown = inside ? stopwatch(seconds) : `${hoursText(status.minutes)}:00`;
   return (

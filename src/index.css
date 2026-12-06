@@ -429,110 +429,118 @@
   animation: sky-fog 9s ease-in-out infinite alternate;
 }
 
-/* The dancing buddy on the weekend note (components/DancingBuddy.jsx). */
-.buddy-body,
-.buddy-arm-left,
-.buddy-arm-right,
-.buddy-leg-left,
-.buddy-leg-right,
-.buddy-shadow {
-  transform-box: fill-box;
+/* The weekend picture on Home (components/WeekendScene.jsx). Only transform
+   moves, so the browser does it without painting; paused out of view. */
+.scene-cloud,
+.scene-flight,
+.scene-wings,
+.scene-leaves {
+  will-change: transform;
 }
-.buddy-body {
-  transform-origin: 50% 100%;
-  animation: buddy-sway 0.9s ease-in-out infinite alternate;
+.scene-cloud-slow {
+  animation: scene-cloud-slow 70s linear infinite;
+  animation-delay: -28s;
 }
-.buddy-arm-left {
-  transform-origin: 100% 100%;
-  animation: buddy-wave-left 0.45s ease-in-out infinite alternate;
+.scene-cloud-fast {
+  animation: scene-cloud-fast 46s linear infinite;
+  animation-delay: -6s;
 }
-.buddy-arm-right {
-  transform-origin: 0% 100%;
-  animation: buddy-wave-right 0.45s ease-in-out infinite alternate;
+.scene-flight-a {
+  animation: scene-flight-a 19s linear infinite;
+  animation-delay: -4s;
 }
-.buddy-leg-left {
-  transform-origin: 50% 0%;
-  animation: buddy-step 0.45s ease-in-out infinite alternate;
+.scene-flight-b {
+  animation: scene-flight-b 27s linear infinite;
+  animation-delay: -17s;
 }
-.buddy-leg-right {
-  transform-origin: 50% 0%;
-  animation: buddy-step 0.45s ease-in-out infinite alternate-reverse;
+.scene-wings {
+  transform-origin: 50% 40%;
+  animation: scene-wings 0.34s ease-in-out infinite alternate;
 }
-.buddy-shadow {
-  transform-origin: 50% 50%;
-  animation: buddy-shadow 0.9s ease-in-out infinite alternate;
+.scene-leaves {
+  /* Swaying from where the trunk splits. */
+  transform-origin: 23.5% 62%;
+  animation: scene-leaves 5s ease-in-out infinite alternate;
 }
-.buddy-note {
-  opacity: 0;
-  animation: buddy-note 2.4s ease-out infinite;
+.scene-paused .scene-cloud,
+.scene-paused .scene-flight,
+.scene-paused .scene-wings,
+.scene-paused .scene-leaves {
+  animation-play-state: paused;
 }
-.buddy-note-late {
-  animation-delay: 1.2s;
-}
-@keyframes buddy-sway {
+@keyframes scene-cloud-slow {
   from {
-    transform: translateY(0) rotate(-7deg);
+    transform: translateX(-105%);
   }
   to {
-    transform: translateY(-4px) rotate(7deg);
+    transform: translateX(340%);
   }
 }
-@keyframes buddy-wave-left {
+@keyframes scene-cloud-fast {
   from {
-    transform: rotate(18deg);
+    transform: translateX(-105%);
   }
   to {
-    transform: rotate(-28deg);
+    transform: translateX(505%);
   }
 }
-@keyframes buddy-wave-right {
-  from {
-    transform: rotate(-18deg);
-  }
-  to {
-    transform: rotate(28deg);
-  }
-}
-@keyframes buddy-step {
-  from {
-    transform: rotate(-12deg);
-  }
-  to {
-    transform: rotate(10deg);
-  }
-}
-@keyframes buddy-shadow {
-  from {
-    transform: scaleX(1);
-  }
-  to {
-    transform: scaleX(0.8);
-  }
-}
-@keyframes buddy-note {
+@keyframes scene-flight-a {
   0% {
-    opacity: 0;
-    transform: translateY(4px);
+    transform: translate(-110%, 0);
   }
-  25% {
-    opacity: 1;
+  50% {
+    transform: translate(400%, -35%);
   }
   100% {
-    opacity: 0;
-    transform: translateY(-16px);
+    transform: translate(920%, 10%);
+  }
+}
+@keyframes scene-flight-b {
+  0% {
+    transform: translate(-110%, 0);
+  }
+  50% {
+    transform: translate(560%, 30%);
+  }
+  100% {
+    transform: translate(1260%, -20%);
+  }
+}
+@keyframes scene-wings {
+  from {
+    transform: scaleY(1);
+  }
+  to {
+    transform: scaleY(0.35);
+  }
+}
+@keyframes scene-leaves {
+  from {
+    transform: rotate(-0.6deg);
+  }
+  to {
+    transform: rotate(0.6deg);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .buddy-body,
-  .buddy-arm-left,
-  .buddy-arm-right,
-  .buddy-leg-left,
-  .buddy-leg-right,
-  .buddy-shadow,
-  .buddy-note {
+  .scene-cloud,
+  .scene-flight,
+  .scene-wings,
+  .scene-leaves {
     animation: none;
+    will-change: auto;
   }
-  .buddy-note {
-    opacity: 1;
+  /* Still, the birds and clouds stay in the sky. */
+  .scene-cloud-slow {
+    transform: translateX(150%);
+  }
+  .scene-cloud-fast {
+    transform: translateX(60%);
+  }
+  .scene-flight-a {
+    transform: translateX(300%);
+  }
+  .scene-flight-b {
+    transform: translateX(700%);
   }
 }

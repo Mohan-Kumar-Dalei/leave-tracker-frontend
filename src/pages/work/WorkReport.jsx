@@ -302,6 +302,8 @@ function Card({ title, entries, when, big = false, dayNotes = [] }) {
   const done = entries.reduce((sum, entry) => sum + (entry.achieved ?? 0), 0);
   const people = new Set(entries.map((entry) => entry.user)).size;
   const pieces = [...new Set(entries.map((entry) => entry.task))].filter((task) => task !== title);
+  // The work under this card in one short line: the first few, then how many more.
+  const shown = pieces.slice(0, 3).join(' · ') + (pieces.length > 3 ? ` +${pieces.length - 3} more` : '');
   return (
     <section
       className={`relative isolate overflow-hidden rounded-xl border border-line bg-surface p-4 shadow-card sm:p-5 ${big ? '' : ''}`}
@@ -310,7 +312,11 @@ function Card({ title, entries, when, big = false, dayNotes = [] }) {
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
         <div className="min-w-0">
           <h3 className="text-base font-semibold">{title}</h3>
-          {pieces.length > 0 && <p className="mt-0.5 text-xs text-muted">{pieces.join(' · ')}</p>}
+          {pieces.length > 0 && (
+            <p className="mt-0.5 truncate text-xs text-muted" title={pieces.join(' · ')}>
+              {shown}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <p className="text-sm text-muted tabular-nums">
@@ -322,7 +328,7 @@ function Card({ title, entries, when, big = false, dayNotes = [] }) {
         </div>
       </div>
       {items.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted">Nothing counted yet (Fixed, Working fine...).</p>
+        <p className="py-2 text-center text-sm text-muted">Nothing counted yet (Fixed, Working fine...).</p>
       ) : (
         <OutcomeChart items={items} style={style} size={big ? 168 : 140} done={done} />
       )}

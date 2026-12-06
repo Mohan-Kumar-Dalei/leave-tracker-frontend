@@ -282,6 +282,7 @@ void main() { gl_FragColor = vec4(vColour, 1.0); }`;
 const TREES = `${COMMON}
 uniform vec4 uTree; // x on screen (0 to 1), ground y, size, seed (over 10: in flower)
 uniform float uNearest; // 1 for the nearest tree, with the person and the fireflies
+uniform float uHouse; // 1 when this draw is the house
 
 float crown(vec2 q, float seed) {
   vec2 s = q * vec2(0.82, 1.1);
@@ -294,6 +295,8 @@ float crown(vec2 q, float seed) {
   }
   d += (fbm2(q * 13.0 + seed * 5.0) - 0.5) * 0.09;
   d += (noise2(q * 48.0 + seed) - 0.5) * 0.035;
+  // Leaves stirring in the wind: the edge ripples as gusts pass.
+  d += (noise2(q * 30.0 + seed + vec2(uTime * 1.7, uTime * 0.9)) - 0.5) * 0.024;
   return d;
 }
 
@@ -346,7 +349,9 @@ void tree(inout vec4 acc, vec2 p, vec2 base, float size, float seed, float px, b
 
   // The crown, swaying a little in the wind.
   vec2 lc = q - vec2(0.01, 0.47);
-  lc.x += (0.010 * sin(t * 1.1 + seed) + 0.005 * sin(t * 2.3 + seed)) * (lc.y + 0.25);
+  float gust = 0.6 + 0.4 * sin(t * 0.45 - base.x * 2.0);
+  lc.x += (0.022 * sin(t * 1.1 + seed) + 0.01 * sin(t * 2.7 + seed * 2.0)) * gust * (lc.y + 0.25);
+  lc.y += 0.006 * sin(t * 1.9 + seed + lc.x * 6.0) * gust;
   if (abs(lc.x) < 0.42 && abs(lc.y) < 0.36) {
     float c = crown(lc, seed);
     if (c < lpx) {
@@ -355,7 +360,8 @@ void tree(inout vec4 acc, vec2 p, vec2 base, float size, float seed, float px, b
       float light = smoothstep(-0.07, 0.01, toSun);
       float inside = smoothstep(-0.12, -0.01, c);
       vec3 leaf = mix(vec3(0.03, 0.10, 0.03), vec3(0.36, 0.52, 0.15), light * (0.55 + 0.45 * inside));
-      leaf *= 0.7 + 0.6 * noise2(lc * 70.0 + seed);
+      // Each leaf catching the light as it turns in the wind.
+      leaf *= 0.7 + 0.6 * noise2(lc * 70.0 + seed + vec2(t * 1.3, t * 0.7) * gust);
       leaf *= 0.7 + 0.3 * smoothstep(-0.22, 0.1, lc.y);
       leaf += vec3(0.30, 0.16, 0.02) * uDusk * light * (1.0 - uNight) * 0.6;
       if (seed > 10.0) {
@@ -407,19 +413,231 @@ void tree(inout vec4 acc, vec2 p, vec2 base, float size, float seed, float px, b
   over(acc, mix(vec3(0.55, 0.16, 0.12), vec3(0.93, 0.91, 0.85), step(-0.006, bk.y)) * uLight, clamp(0.5 - book / lpx, 0.0, 1.0));
 }
 
+// Which side of the line a to b the point is on, and how far (left is plus).
+float side(vec2 p, vec2 a, vec2 b) {
+  vec2 e = b - a;
+  return (e.x * (p.y - a.y) - e.y * (p.x - a.x)) / length(e);
+}
+// Inside a convex shape given anticlockwise: below zero, and how far.
+float quad(vec2 p, vec2 a, vec2 b, vec2 c, vec2 d) {
+  return -min(min(side(p, a, b), side(p, b, c)), min(side(p, c, d), side(p, d, a)));
+}
+float box(vec2 p, vec2 lo, vec2 hi) {
+  vec2 d = max(lo - p, p - hi);
+  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+}
+
+// How much of a pixel a shape covers, from its signed distance: soft, even
+// edges instead of hard steps.
+float cov(float d, float w) {
+  return clamp(0.5 - d / w, 0.0, 1.0);
+}
+
+// A window set into a wall: white frame and glazing bars, a sill with its
+// shadow, the glass a little recessed (darker under the head), reflecting the
+// sky with a soft streak, or lit warm from inside after dark.
+vec3 casement(vec3 c, vec2 q, vec2 lo, vec2 hi, float lpx, vec3 glow) {
+  vec2 size = hi - lo;
+  // The sill's shadow on the wall, then the sill.
+  float under = box(q, vec2(lo.x - 0.004, lo.y - 0.018), vec2(hi.x + 0.008, lo.y - 0.012));
+  c *= 1.0 - 0.16 * (1.0 - smoothstep(0.0, 0.008, under));
+  c *= 1.0 - 0.14 * (1.0 - smoothstep(0.0, 0.006, box(q, lo - 0.006, hi + 0.006)));
+  c = mix(c, vec3(0.90, 0.89, 0.85), cov(box(q, lo - 0.0055, hi + 0.0055), lpx));
+  float sill = box(q, vec2(lo.x - 0.01, lo.y - 0.012), vec2(hi.x + 0.01, lo.y - 0.004));
+  c = mix(c, vec3(0.86, 0.85, 0.81) * (0.9 + 0.1 * smoothstep(lo.y - 0.012, lo.y - 0.006, q.y)), cov(sill, lpx));
+  vec2 g = (q - lo) / size;
+  vec3 sky = mix(vec3(0.13, 0.18, 0.25), vec3(0.50, 0.60, 0.72), clamp(g.y * 0.8 + 0.1, 0.0, 1.0));
+  sky += 0.16 * (1.0 - smoothstep(0.0, 0.09, abs(g.x - g.y * 0.7 - 0.2)));
+  sky *= 0.55 + 0.45 * smoothstep(0.0, 0.22, 1.0 - g.y);
+  sky *= 0.7 + 0.3 * smoothstep(0.0, 0.15, g.x);
+  bool lit = length(glow) > 0.01;
+  vec3 warm = glow * (1.15 - 0.35 * g.y) / max(uLight, vec3(0.05));
+  vec3 glass = lit ? mix(sky, warm, 0.92) : sky;
+  float bars = min(abs(g.x - 0.5) * size.x, abs(g.y - 0.56) * size.y) - 0.0018;
+  glass = mix(glass, vec3(0.88, 0.87, 0.83) * (lit ? 0.5 : 1.0), cov(bars, lpx));
+  return mix(c, glass, cov(box(q, lo, hi), lpx));
+}
+
+// A cottage seen from a corner: the gable end with the door towards the
+// person under the tree, the long side going back, a tiled roof and a brick
+// chimney with smoke rising and blowing away in the wind. Every part is a
+// shape worked out per pixel (signed distances, after iq's articles and the
+// hg_sdf library), with soft edges, shade under the eaves and sills, and
+// light that falls off towards the ground, so it reads as a solid house
+// rather than blocks. The smoke is noise rising from the chimney pot,
+// spreading and thinning as it goes, like particle smoke.
+void house(inout vec4 acc, vec2 p, vec2 base, float size, float px) {
+  vec2 at = (p - base) / size;
+  // Drawn turned round: the door faces right and the long side goes back to
+  // the left.
+  vec2 q = vec2(-at.x, at.y);
+  float lpx = px / size;
+  float t = uTime;
+  vec3 lit = uLight;
+  // Warm light in the windows from dusk.
+  vec3 glow = vec3(1.0, 0.70, 0.34) * smoothstep(0.2, 0.9, uNight + uDusk * 0.4);
+  vec3 plaster = vec3(0.86, 0.81, 0.72);
+
+  // Its shadow on the ground, soft and darkest at the walls.
+  over(acc, vec3(0.03, 0.05, 0.02) * uLight, 0.6 * smoothstep(1.0, 0.15, length((q - vec2(0.02, 0.0)) / vec2(0.3, 0.035))));
+
+  // The long side wall, in shade, going back (a little higher at the back).
+  float sideWall = quad(q, vec2(-0.02, 0.0), vec2(0.24, 0.014), vec2(0.24, 0.165), vec2(-0.02, 0.17));
+  if (sideWall < lpx) {
+    vec2 s = vec2(q.x, q.y - q.x * 0.05);
+    vec3 c = plaster * (0.95 + 0.07 * noise2(q * 16.0) + 0.025 * noise2(q * 260.0));
+    // Stone footing, then dirt splashed up from the ground.
+    c = mix(c, vec3(0.52, 0.50, 0.46) * (0.9 + 0.12 * noise2(s * vec2(70.0, 120.0))), cov(s.y - 0.026, lpx));
+    c *= 1.0 - 0.18 * smoothstep(0.05, 0.0, s.y);
+    for (int i = 0; i < 2; i++) {
+      float x0 = 0.035 + float(i) * 0.115;
+      c = casement(c, s, vec2(x0, 0.07), vec2(x0 + 0.045, 0.12), lpx, glow);
+    }
+    // The shade of the eaves along the top, and the ground along the foot.
+    c *= 1.0 - 0.42 * smoothstep(0.035, 0.0, 0.165 - s.y);
+    c *= 0.72 + 0.28 * smoothstep(0.0, 0.03, s.y);
+    over(acc, c * lit * 0.74, cov(sideWall, lpx));
+  }
+
+  // The gable end, in the light, with the door, a window and a round vent.
+  float gable = quad(q, vec2(-0.22, 0.165), vec2(-0.02, 0.165), vec2(-0.12, 0.285), vec2(-0.121, 0.285));
+  float front = min(box(q, vec2(-0.22, 0.0), vec2(-0.02, 0.17)), gable);
+  if (front < lpx) {
+    vec3 c = plaster * (0.95 + 0.07 * noise2(q * 16.0 + 4.0) + 0.025 * noise2(q * 260.0));
+    c = mix(c, vec3(0.55, 0.53, 0.49) * (0.9 + 0.12 * noise2(q * vec2(70.0, 120.0))), cov(q.y - 0.026, lpx));
+    c *= 1.0 - 0.18 * smoothstep(0.05, 0.0, q.y);
+    // The door: boards with soft joints, a frame, a brass knob, a stone step.
+    vec2 dl = vec2(-0.148, 0.0);
+    vec2 dh = vec2(-0.098, 0.108);
+    c *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.008, box(q, dl - 0.006, dh + 0.006)));
+    c = mix(c, vec3(0.90, 0.89, 0.85), cov(box(q, dl - 0.005, dh + 0.005), lpx));
+    float board = abs(fract((q.x - dl.x) / 0.0125) - 0.5);
+    vec3 wood = vec3(0.34, 0.21, 0.13) * (0.9 + 0.1 * noise2(vec2(q.x * 300.0, q.y * 18.0)));
+    wood *= 0.8 + 0.2 * smoothstep(0.0, 0.2, board * 2.0) + 0.06 * smoothstep(0.3, 0.5, board);
+    wood *= 0.65 + 0.35 * smoothstep(0.0, 0.02, dh.y - q.y);
+    c = mix(c, wood, cov(box(q, dl, dh), lpx));
+    c = mix(c, vec3(0.86, 0.68, 0.32), cov(length(q - vec2(-0.107, 0.053)) - 0.0035, lpx));
+    c = mix(c, vec3(0.58, 0.56, 0.52), cov(box(q, vec2(-0.156, -0.004), vec2(-0.09, 0.006)), lpx));
+    c = casement(c, q, vec2(-0.205, 0.072), vec2(-0.168, 0.122), lpx, glow);
+    // A round vent high in the gable.
+    float vent = length(q - vec2(-0.12, 0.215)) - 0.014;
+    c *= 1.0 - 0.25 * (1.0 - smoothstep(0.0, 0.006, vent - 0.004));
+    c = mix(c, vec3(0.88, 0.87, 0.83), cov(vent - 0.004, lpx));
+    c = mix(c, length(glow) > 0.01 ? glow / max(uLight, vec3(0.05)) : vec3(0.15, 0.17, 0.2), cov(vent, lpx));
+    // The shade the roof edges throw on the gable, and the ground at the foot.
+    float underRoof = max(side(q, vec2(-0.22, 0.165), vec2(-0.12, 0.285)), side(q, vec2(-0.12, 0.285), vec2(-0.02, 0.165)));
+    c *= 1.0 - 0.4 * smoothstep(-0.03, 0.0, -abs(underRoof)) * step(0.15, q.y);
+    c *= 0.72 + 0.28 * smoothstep(0.0, 0.03, q.y);
+    // The corner where the two walls meet catches a little light.
+    c *= 1.0 + 0.08 * smoothstep(0.012, 0.0, -0.02 - q.x);
+    over(acc, c * lit, cov(front, lpx));
+  }
+
+  // The chimney: the face towards us in the light, the side in shade, soft
+  // mortar lines, a stone cap and a clay pot; drawn before the roof so the
+  // roof covers its foot.
+  float chimney = box(q, vec2(0.075, 0.2), vec2(0.112, 0.352));
+  float cap = box(q, vec2(0.071, 0.352), vec2(0.116, 0.362));
+  float pot = box(q, vec2(0.084, 0.362), vec2(0.099, 0.38)) - 0.002;
+  if (min(min(chimney, cap), pot) < lpx) {
+    vec2 br = vec2(q.x / 0.019, q.y / 0.0095);
+    br.x += step(0.5, fract(br.y * 0.5)) * 0.5;
+    vec3 c = vec3(0.56, 0.29, 0.21) * (0.93 + 0.08 * hash2(floor(br)) + 0.06 * noise2(q * 40.0));
+    vec2 f = abs(fract(br) - 0.5);
+    float mortar = max(smoothstep(0.36, 0.5, f.y), smoothstep(0.42, 0.5, f.x));
+    c = mix(c, vec3(0.66, 0.62, 0.56), mortar * 0.8);
+    c *= q.x < 0.1 ? 1.0 : 0.66;
+    c *= 1.0 - 0.35 * smoothstep(0.012, 0.0, 0.352 - q.y);
+    vec3 capColor = vec3(0.60, 0.59, 0.56) * (q.y > 0.358 ? 1.0 : 0.8);
+    c = mix(c, capColor, cov(cap, lpx));
+    vec3 clay = vec3(0.60, 0.33, 0.22) * (0.75 + 0.35 * smoothstep(0.099, 0.086, q.x));
+    c = mix(c, clay, cov(pot, lpx));
+    over(acc, c * lit, cov(min(min(chimney, cap), pot), lpx));
+  }
+
+  // The roof: the long slope over the side wall in rows of rounded clay
+  // tiles, each row shading the one below, weathered, with a ridge, a dark
+  // eave line, and a wooden barge board along the gable.
+  float roof = quad(q, vec2(-0.02, 0.152), vec2(0.265, 0.16), vec2(0.15, 0.305), vec2(-0.13, 0.298));
+  float trim = quad(q, vec2(-0.245, 0.152), vec2(-0.215, 0.152), vec2(-0.12, 0.284), vec2(-0.13, 0.298));
+  if (min(roof, trim) < lpx) {
+    // Up the slope, 0 at the eaves and 1 at the ridge, and along it.
+    float up = clamp((q.y - 0.152 - q.x * 0.028) / 0.146, 0.0, 1.0);
+    float along = q.x + up * 0.112;
+    float rows = up * 11.0;
+    float v = fract(rows);
+    float u = fract(along * 58.0 + step(0.5, fract(rows * 0.5)) * 0.5);
+    vec3 c = vec3(0.56, 0.26, 0.17) * (0.94 + 0.08 * hash2(floor(vec2(along * 58.0 + step(0.5, fract(rows * 0.5)) * 0.5, rows))));
+    c = mix(c, vec3(0.36, 0.30, 0.24), 0.3 * smoothstep(0.35, 0.75, fbm2(q * 14.0)));
+    // Rounded tiles: lit across the middle, dark in the joints.
+    c *= 0.74 + 0.3 * sin(u * 3.14159);
+    // Each row's lower edge catches the light; the shade of the next row.
+    c *= 0.66 + 0.34 * smoothstep(1.0, 0.62, v);
+    c *= 1.0 + 0.12 * smoothstep(0.18, 0.0, v);
+    c *= 0.9 + 0.16 * up;
+    float ridge = smoothstep(0.93, 0.97, up);
+    c = mix(c, vec3(0.42, 0.22, 0.16), ridge * 0.7);
+    float eave = smoothstep(0.06, 0.0, up);
+    c = mix(c, vec3(0.16, 0.11, 0.08), eave * 0.8);
+    vec3 board = vec3(0.36, 0.25, 0.17) * (0.85 + 0.25 * smoothstep(-0.02, -0.006, side(q, vec2(-0.13, 0.298), vec2(-0.245, 0.152))));
+    c = mix(c, board, cov(trim, lpx) * step(0.0, roof));
+    over(acc, c * lit, cov(min(roof, trim), lpx));
+  }
+
+  // Smoke from the chimney pot, rising, spreading and blowing to the right.
+  vec2 top = vec2(-0.0915, 0.382);
+  vec2 sq = at - top;
+  if (sq.y > -0.01 && sq.y < 0.6 && sq.x > -0.15 && sq.x < 0.7) {
+    float h = max(sq.y, 0.0);
+    // Up first, then bending away with the wind, swaying a little.
+    float drift = h * h * 0.9 + h * 0.12 + 0.02 * sin(t * 0.7 + h * 7.0) * (0.2 + h * 2.0);
+    float width = 0.018 + h * 0.3;
+    float across = (sq.x - drift) / width;
+    // Puffs that rise along the plume, growing and breaking up as they go.
+    float puff = fbm2(vec2(across * 0.9, h * 7.0 - t * 0.6) * 1.3 + vec2(3.1, t * 0.05));
+    float density = exp(-across * across * 1.6) * smoothstep(0.3, 0.72, puff + 0.24 - h * 0.25);
+    density *= smoothstep(-0.01, 0.02, sq.y) * (1.0 - smoothstep(0.1, 0.5, h));
+    vec3 c = mix(vec3(0.58, 0.58, 0.62), vec3(0.95, 0.95, 0.97), clamp(puff * 1.2 - 0.1 + h, 0.0, 1.0));
+    c *= mix(lit, vec3(0.42, 0.45, 0.55), uNight * 0.5);
+    over(acc, c, clamp(density * 1.15, 0.0, 0.85));
+  }
+}
+
+// Leaves (and a few petals) coming off the trees and drifting down in the wind.
+void falling(inout vec4 acc, vec2 p, vec2 base, float size, float px) {
+  for (int i = 0; i < 10; i++) {
+    float fi = float(i);
+    float period = 7.0 + 5.0 * hash(fi * 1.7);
+    float k = fract(uTime / period + hash(fi * 4.1));
+    vec2 from = vec2(-0.55 + 0.8 * hash(fi * 2.3), 0.36 + 0.14 * hash(fi * 5.9));
+    vec2 at = vec2(from.x + k * (0.22 + 0.15 * hash(fi)) + 0.035 * sin(uTime * 1.8 + fi * 2.0), from.y * (1.0 - k) - 0.01 * k);
+    vec2 d = (p - (base + at * size)) / size;
+    float a = uTime * (2.0 + hash(fi * 8.3) * 3.0) + fi;
+    d = vec2(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a));
+    float leaf = length(d / vec2(0.011, 0.005)) - 1.0;
+    vec3 c = hash(fi * 6.1) < 0.3 ? vec3(0.96, 0.62, 0.74) : mix(vec3(0.42, 0.55, 0.14), vec3(0.75, 0.55, 0.16), hash(fi * 3.3));
+    float fade = smoothstep(0.0, 0.06, k) * (1.0 - smoothstep(0.88, 1.0, k));
+    over(acc, c * uLight, clamp(0.5 - leaf * 0.005 / (px / size), 0.0, 1.0) * fade);
+  }
+}
+
 void main() {
   vec2 uv = gl_FragCoord.xy / uResolution;
   float aspect = uResolution.x / uResolution.y;
   vec2 p = vec2(uv.x * aspect, uv.y);
   float px = 1.0 / uResolution.y;
   vec4 acc = vec4(0.0);
-  // One tree a draw, far to near, with the grass in between drawn over its foot.
-  tree(acc, p, vec2(uTree.x * aspect, uTree.y), uTree.z, uTree.w, px, uNearest > 0.5);
+  vec2 base = vec2(uTree.x * aspect, uTree.y);
+  // One tree (or the house) a draw, far to near, with the grass in between
+  // drawn over its foot.
+  if (uHouse > 0.5) house(acc, p, base, uTree.z, px);
+  else tree(acc, p, base, uTree.z, uTree.w, px, uNearest > 0.5);
+  if (uNearest > 0.5) falling(acc, p, base, uTree.z, px);
   // Fireflies by the tree at night.
   if (uNight > 0.01 && uNearest > 0.5) {
     for (int i = 0; i < 7; i++) {
       float fi = float(i);
-      vec2 f = vec2((0.12 + 0.3 * hash(fi * 3.1)) * aspect + 0.05 * sin(uTime * 0.6 + fi * 2.0), 0.1 + 0.18 * hash(fi * 7.7) + 0.03 * sin(uTime * 0.8 + fi));
+      vec2 f = base + vec2((hash(fi * 3.1) - 0.6) * 0.9 + 0.05 * sin(uTime * 0.6 + fi * 2.0), 0.03 + 0.2 * hash(fi * 7.7) + 0.03 * sin(uTime * 0.8 + fi)) * uTree.z;
       float glow = exp(-length(p - f) / (px * 1.6)) * (0.5 + 0.5 * sin(uTime * 2.0 + fi * 1.3)) * uNight;
       acc.rgb += vec3(1.0, 0.92, 0.5) * glow;
       acc.a = max(acc.a, glow);
@@ -482,7 +700,7 @@ function hourNow() {
 // down the screen (so as many near as far), each blade a strip of triangles.
 function bladesFor(aspect, spots) {
   // Where the nearest tree stands, on the ground.
-  const trunkX = ((spots.at(-1)[0] - 0.5) * 2 * TREE_Z * aspect) / CAMERA.focal;
+  const trunkX = ((nearestOf(spots)[0] - 0.5) * 2 * TREE_Z * aspect) / CAMERA.focal;
   // Band 0 is behind every tree, band 1 between the farthest and the next,
   // and the last band in front of the nearest.
   const bands = spots.map(() => []).concat([[]]);
@@ -557,10 +775,18 @@ const TREE_SPOTS = [
   [0.03, 7, 12.4],
   [0.24, TREE_Z, 1.0],
 ];
+// The nearest tree (with the person) by its seed: the house may stand nearer.
+const NEAR_SEED = TREE_SPOTS.at(-1)[2];
+const nearestOf = (spots) => spots.find(([, , seed]) => seed === NEAR_SEED);
+// The house: at the left edge, nearer than the trees, and drawn large; in a
+// narrow picture (a phone) no wider than about a quarter of it.
+const HOUSE_Z = 4.0;
+const houseSize = (aspect) => Math.min(1.9, aspect * 0.5);
 
 // grove moves the trees across the picture (a share of its width), to keep
 // them clear of what is written over it.
-export function WeekendCanvas({ onFail, grove = 0, className = '' }) {
+// house adds a large cottage with its smoking chimney at the left edge.
+export function WeekendCanvas({ onFail, grove = 0, house = false, className = '' }) {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -583,16 +809,23 @@ export function WeekendCanvas({ onFail, grove = 0, className = '' }) {
 
       // The shape of the picture on the page, for spreading the grass across it.
       const aspect = canvas.clientWidth / canvas.clientHeight || 16 / 9;
-      const spots = TREE_SPOTS.map(([x, z, seed]) => [x + grove, z, seed]);
+      // The trees and the house (seed -1), far to near.
+      // With the house the grove is turned round: the nearest tree (and the
+      // person) at grove, the other trees off to the right, and the house
+      // nearer still, at the left edge.
+      const spots = [
+        ...TREE_SPOTS.map(([x, z, seed]) => [house ? grove + (TREE_SPOTS.at(-1)[0] - x) : x + grove, z, seed]),
+        ...(house ? [[(0.27 * houseSize(aspect)) / aspect + 0.004, HOUSE_Z, -1]] : []),
+      ].sort((a, b) => b[1] - a[1]);
       const blades = bladesFor(aspect, spots);
       const bladeBuffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, bladeBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, blades.data, gl.STATIC_DRAW);
 
       const groundY = (z) => (CAMERA.horizon - (CAMERA.height * CAMERA.focal) / z + 1) / 2;
-      const treeData = spots.map(([x, z, seed]) => [x, groundY(z), Math.min(1, TREE_Z / z), seed]);
+      const treeData = spots.map(([x, z, seed]) => [x, groundY(z), seed < 0 ? houseSize(aspect) : Math.min(1, TREE_Z / z), seed]);
       // The nearest tree's shadow on the ground, cast away from the sun.
-      const [nearX] = spots.at(-1);
+      const [nearX] = nearestOf(spots);
       const worldX = ((nearX - 0.5) * 2 * TREE_Z * aspect) / CAMERA.focal;
       const shade = [worldX - 1.0, TREE_Z - 0.2, 2.4, 1.3];
 
@@ -644,6 +877,8 @@ export function WeekendCanvas({ onFail, grove = 0, className = '' }) {
       const frame = (time) => {
         const size = resize();
         const sky = lightAt(hourNow());
+        // In a wide banner with the trees moved over, the moon stays clear of them.
+        if (grove > 0 && sky.night > 0.5) sky.sun = [0.47, 0.8];
         gl.disable(gl.BLEND);
         gl.useProgram(background);
         shared(background, size, time, sky);
@@ -664,18 +899,26 @@ export function WeekendCanvas({ onFail, grove = 0, className = '' }) {
         let first = 0;
         blades.counts.forEach((count, band) => {
           if (band > 0) {
-            const [x, y, scaleOf] = treeData[band - 1];
-            const nearest = band === treeData.length;
-            const half = (0.5 * scaleOf) / ratio;
+            const [x, y, scaleOf, seed] = treeData[band - 1];
+            const nearest = seed === NEAR_SEED;
+            const isHouse = seed < 0;
+            // The box the shape can reach; the house's smoke goes up and to the right.
+            const [left, right, up] = isHouse ? [0.3, 0.85, 1.0] : [0.5, 0.5, 0.9];
             const rect = nearest
               ? [-1, -1, 1, 1]
-              : [(x - half) * 2 - 1, (y - 0.07 * scaleOf) * 2 - 1, (x + half) * 2 - 1, (y + 0.9 * scaleOf) * 2 - 1];
+              : [
+                  (x - (left * scaleOf) / ratio) * 2 - 1,
+                  (y - 0.07 * scaleOf) * 2 - 1,
+                  (x + (right * scaleOf) / ratio) * 2 - 1,
+                  (y + up * scaleOf) * 2 - 1,
+                ];
             gl.enable(gl.BLEND);
             gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
             gl.useProgram(trees);
             shared(trees, size, time, sky);
             gl.uniform4fv(gl.getUniformLocation(trees, 'uTree'), treeData[band - 1]);
             gl.uniform1f(gl.getUniformLocation(trees, 'uNearest'), nearest ? 1 : 0);
+            gl.uniform1f(gl.getUniformLocation(trees, 'uHouse'), isHouse ? 1 : 0);
             drawQuad(trees, rect);
             gl.disable(gl.BLEND);
             gl.useProgram(grass);
@@ -701,6 +944,8 @@ export function WeekendCanvas({ onFail, grove = 0, className = '' }) {
           }
           last = now;
           frame((now - start) / 1000);
+          // Shown once there is a picture, fading in over what is behind.
+          canvas.style.opacity = '1';
         }
         if (!still && visible && !document.hidden) raf = requestAnimationFrame(draw);
       };
@@ -745,7 +990,13 @@ export function WeekendCanvas({ onFail, grove = 0, className = '' }) {
       onFail?.();
       return undefined;
     }
-  }, [onFail, grove]);
+  }, [onFail, grove, house]);
 
-  return <canvas ref={ref} aria-hidden="true" className={`absolute inset-0 h-full w-full ${className}`} />;
+  return (
+    <canvas
+      ref={ref}
+      aria-hidden="true"
+      className={`absolute inset-0 h-full w-full opacity-0 transition-opacity duration-500 motion-reduce:transition-none ${className}`}
+    />
+  );
 }

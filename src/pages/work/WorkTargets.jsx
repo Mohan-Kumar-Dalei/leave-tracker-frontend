@@ -26,6 +26,43 @@ const colourFor = (pct) => (pct === null ? '#c3c8d2' : BANDS.find(([floor]) => p
 function targetShapes({ rows, width, vertical, top = 0 }) {
   const most = Math.max(1, ...rows.map((row) => Math.max(row.target, row.done)));
   const shapes = [];
+  if (!vertical && width >= 520) {
+    // One line a person: the name, the bar, then done / target.
+    const label = Math.min(180, Math.round(width * 0.24));
+    const numbers = 120;
+    const room = width - label - numbers - 16;
+    rows.forEach((row, index) => {
+      const y = top + 6 + index * 30;
+      const at = (value) => label + (room * value) / most;
+      shapes.push(
+        { kind: 'text', x: 0, y: y + 15, text: row.label, tone: 'ink', size: 13, weight: 600 },
+        {
+          kind: 'text',
+          x: width,
+          y: y + 15,
+          text: `${row.done} / ${row.target}`,
+          tone: 'ink',
+          size: 13,
+          anchor: 'end',
+          after: row.pct === null ? '' : ` · ${row.pct}%`,
+        },
+        { kind: 'rect', x: label, y: y + 4, w: Math.max(3, at(row.target) - label), h: 13, fill: 'track', r: 3 },
+      );
+      if (row.done > 0)
+        shapes.push({
+          kind: 'rect',
+          x: label,
+          y: y + 4,
+          w: Math.max(3, at(row.done) - label),
+          h: 13,
+          fill: colourFor(row.pct),
+          r: 3,
+          bar: true,
+        });
+      if (row.target > 0) shapes.push({ kind: 'line', x1: at(row.target), y1: y, x2: at(row.target), y2: y + 21, tone: 'ink', width: 2 });
+    });
+    return { shapes, height: top + 6 + rows.length * 30 + 4, floor: 0 };
+  }
   if (!vertical) {
     const room = width;
     rows.forEach((row, index) => {

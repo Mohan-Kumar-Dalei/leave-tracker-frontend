@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, ClipboardList, MessageSquare, Pencil, Trash2, X } from 'lucide-react';
-import { MandalaBackdrop } from '../../components/MandalaCorner';
+import { MandalaBackdrop, MandalaCorner } from '../../components/MandalaCorner';
 import { useState } from 'react';
 import { SegmentedTabs } from '../../components/Tabs';
 import { WeekendScene } from '../../components/WeekendScene';
@@ -196,9 +196,13 @@ function Hero({ eyebrow, title, target, achieved, due = target, facts = [] }) {
   const share = due > 0 ? achieved / due : achieved > 0 ? 1 : 0;
   const difference = achieved - due;
   return (
-    <section className="relative isolate overflow-hidden rounded-2xl bg-[#141c42] p-5 text-white shadow-card sm:p-6">
+    <section className="relative isolate overflow-hidden rounded-2xl bg-[linear-gradient(135deg,#1b2654_0%,#141c42_60%,#0f1534_100%)] p-5 text-white shadow-card sm:p-6">
+      {/* The navy mandala banner shows first; the scene fades in over it. */}
+      <MandalaCorner className="absolute -top-20 -right-16 -z-10 h-64 w-64 text-white opacity-[0.14]" />
+      <MandalaCorner className="absolute -bottom-24 left-[42%] -z-10 h-56 w-56 text-[#f2a93b] opacity-[0.16]" />
+      <MandalaCorner className="absolute -bottom-16 -left-14 -z-10 h-44 w-44 text-white opacity-[0.08]" />
       <div className="absolute inset-0 -z-10">
-        <WeekendScene className="h-full" grove={0.42} />
+        <WeekendScene className="h-full" backdrop="" grove={0.58} house />
       </div>
       <div className="flex flex-wrap items-center gap-5">
         <div className={`relative grid place-items-center rounded-full p-1 ${GLASS}`}>
@@ -418,30 +422,15 @@ function TeamDashboard({ sheet, me, notes, search = '', onComments }) {
   const finished = [...workOf.values()].filter((list) => list.every((row) => ['done', 'over', 'ahead'].includes(row.status))).length;
   const missing = [...workOf.values()].filter((list) => list.some((row) => row.status === 'missing' || row.unfilled > 0)).length;
 
-  // Each piece of work: how many people, and how much of it is done.
+  // Each kind of work: how many people, and how much of it is done. Only the
+  // totals and a bar, so the list stays short; the Report has the detail.
   const byWork = [
     ...rows
       .reduce((map, row) => {
-        const item = map.get(row.kind) ?? {
-          task: row.kind,
-          pieces: new Map(),
-          people: new Set(),
-          target: 0,
-          achieved: 0,
-          outcomes: new Map(),
-          places: new Map(),
-        };
+        const item = map.get(row.kind) ?? { task: row.kind, people: new Set(), target: 0, achieved: 0 };
         item.people.add(row.user);
-        for (const [label, n] of row.outcomes) item.outcomes.set(label, (item.outcomes.get(label) ?? 0) + n);
-        for (const [key, place] of row.places) item.places.set(key, place);
         item.target += row.target;
         item.achieved += row.achieved;
-        if (row.task !== row.kind) {
-          const piece = item.pieces.get(row.task) ?? { target: 0, achieved: 0 };
-          piece.target += row.target;
-          piece.achieved += row.achieved;
-          item.pieces.set(row.task, piece);
-        }
         return map.set(row.kind, item);
       }, new Map())
       .values(),
@@ -572,20 +561,6 @@ function TeamDashboard({ sheet, me, notes, search = '', onComments }) {
                     <p className="mt-1 text-xs text-muted">
                       {item.people.size} {item.people.size === 1 ? 'person' : 'people'}
                     </p>
-                    {item.pieces.size > 0 && (
-                      <ul className="mt-1.5 space-y-0.5 text-xs text-muted">
-                        {[...item.pieces].map(([piece, n]) => (
-                          <li key={piece} className="flex justify-between gap-3">
-                            <span className="truncate">{piece}</span>
-                            <span className="tabular-nums">
-                              {n.achieved} / {n.target}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    <Outcomes counts={item.outcomes} className="mt-1.5" />
-                    <Places places={item.places} />
                   </button>
                 </li>
               ))}

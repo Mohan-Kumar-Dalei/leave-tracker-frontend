@@ -245,12 +245,12 @@ function PlainScene() {
   );
 }
 
-export function WeekendScene({ className = '' }) {
+export function WeekendScene({ className = 'aspect-[8/3]', grove = 0 }) {
   const [plain, setPlain] = useState(false);
   const fail = useCallback(() => setPlain(true), []);
   return (
-    <div aria-hidden="true" className={`relative isolate aspect-[8/3] overflow-hidden bg-[#b9d6ee] [contain:paint] ${className}`}>
-      {plain ? <PlainScene /> : <WeekendCanvas onFail={fail} />}
+    <div aria-hidden="true" className={`relative isolate overflow-hidden bg-[#b9d6ee] [contain:paint] ${className}`}>
+      {plain ? <PlainScene /> : <WeekendCanvas onFail={fail} grove={grove} />}
       {/* Evening light in the dark theme, so the picture is not too bright. */}
       <div className="absolute inset-0 hidden bg-[#0b1220]/35 dark:block" />
     </div>

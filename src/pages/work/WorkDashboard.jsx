@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, ClipboardList, MessageSquare, Pencil, Trash2, X } from 'lucide-react';
-import { MandalaBackdrop, MandalaCorner } from '../../components/MandalaCorner';
+import { MandalaBackdrop } from '../../components/MandalaCorner';
 import { useState } from 'react';
 import { SegmentedTabs } from '../../components/Tabs';
+import { WeekendScene } from '../../components/WeekendScene';
 import { ConfirmDialog, Empty, IconButton, Panel, PanelTitle, SelectBox, Spinner, inputClass } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useToast } from '../../lib/toast';
@@ -171,7 +172,7 @@ function Ring({ share, size = 96 }) {
   const done = Math.max(0, Math.min(1, share));
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true" className="shrink-0 -rotate-90">
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="8" />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="8" />
       <circle
         cx={size / 2}
         cy={size / 2}
@@ -187,35 +188,39 @@ function Ring({ share, size = 96 }) {
   );
 }
 
-// The dashboard's banner: navy, with the Odisha jhoti mandala in its corners,
-// how much of the target is done as a ring, and the month's numbers.
+// The dashboard's banner: the meadow scene from Home (sky, clouds, mountains,
+// grass in the wind, day or night by the clock), with how much of the target
+// is done as a ring and the month's numbers, each on dark glass over it.
+const GLASS = 'bg-black/40 ring-1 ring-white/15 backdrop-blur-sm';
 function Hero({ eyebrow, title, target, achieved, due = target, facts = [] }) {
   const share = due > 0 ? achieved / due : achieved > 0 ? 1 : 0;
   const difference = achieved - due;
   return (
-    <section className="relative isolate overflow-hidden rounded-2xl bg-[linear-gradient(135deg,#1b2654_0%,#141c42_60%,#0f1534_100%)] p-5 text-white shadow-card sm:p-6">
-      <MandalaCorner className="absolute -top-20 -right-16 -z-10 h-64 w-64 text-white opacity-[0.14]" />
-      <MandalaCorner className="absolute -bottom-24 left-[42%] -z-10 h-56 w-56 text-[#f2a93b] opacity-[0.16]" />
-      <MandalaCorner className="absolute -bottom-16 -left-14 -z-10 h-44 w-44 text-white opacity-[0.08]" />
+    <section className="relative isolate overflow-hidden rounded-2xl bg-[#141c42] p-5 text-white shadow-card sm:p-6">
+      <div className="absolute inset-0 -z-10">
+        <WeekendScene className="h-full" grove={0.42} />
+      </div>
       <div className="flex flex-wrap items-center gap-5">
-        <div className="relative grid place-items-center">
+        <div className={`relative grid place-items-center rounded-full p-1 ${GLASS}`}>
           <Ring share={share} />
           <span className="absolute text-center">
             <span className="block text-xl font-semibold tabular-nums">{Math.round(share * 100)}%</span>
-            <span className="block text-[10px] tracking-wide text-white/60 uppercase">done</span>
+            <span className="block text-[10px] tracking-wide text-white/70 uppercase">done</span>
           </span>
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-medium tracking-[0.14em] text-[#f5c26b] uppercase">{eyebrow}</p>
-          <h2 className="mt-1 text-xl font-semibold sm:text-2xl">{title}</h2>
+          <div className={`inline-block max-w-full rounded-xl px-3 py-2 ${GLASS}`}>
+            <p className="text-xs font-medium tracking-[0.14em] text-[#f5c26b] uppercase">{eyebrow}</p>
+            <h2 className="mt-1 text-xl font-semibold sm:text-2xl">{title}</h2>
+          </div>
           <dl className="mt-3 grid grid-cols-3 gap-2 sm:max-w-md">
             {[
               ['Target', target],
               ['Achieved', achieved],
               ['Difference', signed(difference)],
             ].map(([label, value]) => (
-              <div key={label} className="rounded-xl bg-white/[0.07] px-3 py-2 ring-1 ring-white/10 backdrop-blur-sm">
-                <dt className="text-[11px] text-white/60">{label}</dt>
+              <div key={label} className={`rounded-xl px-3 py-2 ${GLASS}`}>
+                <dt className="text-[11px] text-white/70">{label}</dt>
                 <dd
                   className={`text-lg font-semibold tabular-nums ${
                     label === 'Difference' ? (difference > 0 ? 'text-[#5fd3a0]' : difference < 0 ? 'text-[#ff9b8f]' : '') : ''
@@ -230,7 +235,7 @@ function Hero({ eyebrow, title, target, achieved, due = target, facts = [] }) {
         {facts.length > 0 && (
           <ul className="flex w-full flex-wrap gap-2 text-xs sm:w-auto sm:flex-col">
             {facts.map(([label, value, colour]) => (
-              <li key={label} className="flex items-center gap-2 rounded-full bg-white/[0.07] px-3 py-1.5 ring-1 ring-white/10">
+              <li key={label} className={`flex items-center gap-2 rounded-full px-3 py-1.5 ${GLASS}`}>
                 <span className={`h-2 w-2 rounded-full ${colour}`} aria-hidden="true" />
                 <span className="font-semibold tabular-nums">{value}</span>
                 <span className="text-white/70">{label}</span>

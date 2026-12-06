@@ -1,3 +1,4 @@
+import { PartyPopper } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useAuth } from '../lib/auth';
 import { positionOf } from '../lib/home';
@@ -31,18 +32,17 @@ function firstLookThisSignIn(userId) {
   return Date.now() - (firstSeen.get(userId) ?? 0) < 1500;
 }
 
-// On the weekend, a note at the top of the department list: a quiet picture
-// (mountains, a meadow, someone resting under a tree, clouds and birds going
-// by) and the day off for everyone.
-function WeekendNote({ today }) {
-  const day = new Date(`${today}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
+// On the weekend, across the top of the department list, edge to edge: a
+// quiet picture (mountains, a meadow, someone resting under a tree, clouds and
+// birds going by) with "Weekend" on dark glass over the sky.
+function WeekendNote() {
   return (
-    <div className="mx-2 mb-1 overflow-hidden rounded-xl border border-line">
-      <WeekendScene />
-      <div className="px-3 py-2.5">
-        <p className="text-sm font-semibold">Happy {day}!</p>
-        <p className="mt-0.5 text-[13px] leading-snug text-pretty text-muted">Everyone is off today. Rest, recharge and enjoy the day.</p>
-      </div>
+    <div className="relative">
+      <WeekendScene className="aspect-video" />
+      <p className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-black/40 px-2.5 py-1 text-xs font-semibold text-white ring-1 ring-white/15 backdrop-blur-sm">
+        <PartyPopper size={14} aria-hidden="true" className="text-[#f5c26b]" />
+        Weekend
+      </p>
     </div>
   );
 }
@@ -161,13 +161,13 @@ export function HomeSidebar({ show = 3 }) {
       {manager && <ReportingTo manager={manager} onOpen={setOpen} weekend={weekend} presence={here[manager.id]} />}
 
       <Panel className="lg:flex lg:flex-1 lg:flex-col">
+        {weekend && <WeekendNote />}
         <div className="px-4 pb-1 pt-3">
           <h2 className="text-sm font-semibold">Department members</h2>
           <p className="text-xs text-muted">
             {weekend ? 'Weekend, nobody is working today' : away > 0 ? `${away} on leave today` : 'Nobody on leave today'}
           </p>
         </div>
-        {weekend && <WeekendNote today={data.today} />}
         {/* On a wide screen every row is laid out (taking no height of its
             own, so the list never makes the column taller) and the ones past
             the bottom are hidden; below that, the first few. */}

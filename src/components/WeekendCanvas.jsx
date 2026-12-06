@@ -478,12 +478,12 @@ function hourNow() {
 
 // The blades, far to near, in bands between the trees. Placed in clumps, evenly
 // down the screen (so as many near as far), each blade a strip of triangles.
-function bladesFor(aspect) {
+function bladesFor(aspect, spots) {
   // Where the nearest tree stands, on the ground.
-  const trunkX = ((TREE_SPOTS.at(-1)[0] - 0.5) * 2 * TREE_Z * aspect) / CAMERA.focal;
+  const trunkX = ((spots.at(-1)[0] - 0.5) * 2 * TREE_Z * aspect) / CAMERA.focal;
   // Band 0 is behind every tree, band 1 between the farthest and the next,
   // and the last band in front of the nearest.
-  const bands = TREE_SPOTS.map(() => []).concat([[]]);
+  const bands = spots.map(() => []).concat([[]]);
   let seed = 7;
   const random = () => {
     seed = (seed * 16807) % 2147483647;
@@ -508,7 +508,7 @@ function bladesFor(aspect) {
       const s = random();
       const foot = Math.hypot(x - trunkX, (z - TREE_Z) * 1.5);
       const h = tall * (0.8 + 0.3 * random()) * (z < 3 ? 1.25 : 1) * (foot < 1.2 ? 0.35 + 0.65 * (foot / 1.2) : 1);
-      const out = bands[TREE_SPOTS.filter(([, treeZ]) => treeZ > z).length];
+      const out = bands[spots.filter(([, treeZ]) => treeZ > z).length];
       const vertex = (v, side) => out.push(x, z, s, h, v, side);
       for (let j = 0; j < steps.length - 1; j++) {
         const a = steps[j];
@@ -556,7 +556,9 @@ const TREE_SPOTS = [
   [0.24, TREE_Z, 1.0],
 ];
 
-export function WeekendCanvas({ onFail, className = '' }) {
+// grove moves the trees across the picture (a share of its width), to keep
+// them clear of what is written over it.
+export function WeekendCanvas({ onFail, grove = 0, className = '' }) {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -577,24 +579,28 @@ export function WeekendCanvas({ onFail, className = '' }) {
       gl.bindBuffer(gl.ARRAY_BUFFER, quad);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 
-      const aspect = 8 / 3;
-      const blades = bladesFor(aspect);
+      // The shape of the picture on the page, for spreading the grass across it.
+      const aspect = canvas.clientWidth / canvas.clientHeight || 16 / 9;
+      const spots = TREE_SPOTS.map(([x, z, seed]) => [x + grove, z, seed]);
+      const blades = bladesFor(aspect, spots);
       const bladeBuffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, bladeBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, blades.data, gl.STATIC_DRAW);
 
       const groundY = (z) => (CAMERA.horizon - (CAMERA.height * CAMERA.focal) / z + 1) / 2;
-      const treeData = TREE_SPOTS.map(([x, z, seed]) => [x, groundY(z), Math.min(1, TREE_Z / z), seed]);
+      const treeData = spots.map(([x, z, seed]) => [x, groundY(z), Math.min(1, TREE_Z / z), seed]);
       // The nearest tree's shadow on the ground, cast away from the sun.
-      const [nearX] = TREE_SPOTS.at(-1);
+      const [nearX] = spots.at(-1);
       const worldX = ((nearX - 0.5) * 2 * TREE_Z * aspect) / CAMERA.focal;
       const shade = [worldX - 1.0, TREE_Z - 0.2, 2.4, 1.3];
 
       const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       let scale = Math.min(window.devicePixelRatio || 1, 1.5);
       const resize = () => {
-        const width = Math.max(1, Math.round(canvas.clientWidth * scale));
-        const height = Math.max(1, Math.round(canvas.clientHeight * scale));
+        // A wide banner draws at most about 300,000 pixels, however big it is.
+        const fit = Math.min(scale, Math.sqrt(300000 / Math.max(1, canvas.clientWidth * canvas.clientHeight)));
+        const width = Math.max(1, Math.round(canvas.clientWidth * fit));
+        const height = Math.max(1, Math.round(canvas.clientHeight * fit));
         if (canvas.width !== width || canvas.height !== height) {
           canvas.width = width;
           canvas.height = height;
@@ -737,7 +743,7 @@ export function WeekendCanvas({ onFail, className = '' }) {
       onFail?.();
       return undefined;
     }
-  }, [onFail]);
+  }, [onFail, grove]);
 
   return <canvas ref={ref} aria-hidden="true" className={`absolute inset-0 h-full w-full ${className}`} />;
 }

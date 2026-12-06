@@ -64,13 +64,15 @@ function toEvents(data) {
   return byDay;
 }
 
+// On a wide screen it is exactly as tall as the calendar beside it, and the
+// list scrolls inside; below that, it sits under the calendar.
 function MonthLeaves({ leaves, title, loading, showDepartment = false }) {
   return (
-    <Panel>
+    <Panel className="xl:absolute xl:inset-0 xl:flex xl:flex-col">
       <PanelTitle>{title}</PanelTitle>
       {loading && <RowsSkeleton rows={3} />}
       {!loading && leaves.length === 0 && <p className="px-4 py-4 text-sm text-muted">Nobody has applied for leave this month.</p>}
-      <ul className="lg:max-h-[32rem] lg:overflow-y-auto">
+      <ul className="max-h-[32rem] overflow-y-auto xl:max-h-none xl:min-h-0 xl:flex-1">
         {!loading &&
           leaves.map((leave) => (
             <li key={leave.id} className="border-b border-line px-4 py-2.5 last:border-b-0">
@@ -134,7 +136,7 @@ export function TeamCalendarView({ year, month, onMonthChange, minMonth, maxMont
       ) : (
         picker
       )}
-      <div className="grid items-start gap-4 xl:grid-cols-[1fr_320px]">
+      <div className="grid items-start gap-4 xl:grid-cols-[1fr_320px] xl:items-stretch">
         <Panel>
           <LoadingBar show={isFetching && (!data || isPlaceholderData)} />
           {isError ? (
@@ -152,12 +154,14 @@ export function TeamCalendarView({ year, month, onMonthChange, minMonth, maxMont
             />
           )}
         </Panel>
-        <MonthLeaves
-          leaves={data?.leaves ?? []}
-          loading={!data || isPlaceholderData}
-          title={`Leave in ${monthLabel(year, month)}${department ? `, ${department}` : ''}`}
-          showDepartment={!department}
-        />
+        <div className="xl:relative">
+          <MonthLeaves
+            leaves={data?.leaves ?? []}
+            loading={!data || isPlaceholderData}
+            title={`Leave in ${monthLabel(year, month)}${department ? `, ${department}` : ''}`}
+            showDepartment={!department}
+          />
+        </div>
       </div>
     </div>
   );

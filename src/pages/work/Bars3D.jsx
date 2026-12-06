@@ -110,6 +110,7 @@ export function shapesMarkup(shapes, { ink = '#12141a', muted = '#626979', track
   const fillOf = (fill) => (fill === 'track' ? track : fill);
   return shapes
     .map((shape) => {
+      if (shape.kind === 'hit') return '';
       if (shape.kind === 'rect')
         return `<rect x="${shape.x}" y="${shape.y}" width="${shape.w}" height="${shape.h}"${shape.r ? ` rx="${shape.r}"` : ''} fill="${fillOf(shape.fill)}"/>`;
       if (shape.kind === 'polygon') return `<polygon points="${shape.points}" fill="${shape.fill}"/>`;
@@ -117,7 +118,7 @@ export function shapesMarkup(shapes, { ink = '#12141a', muted = '#626979', track
         return `<line x1="${shape.x1}" y1="${shape.y1}" x2="${shape.x2}" y2="${shape.y2}" stroke="${
           shape.color ?? (shape.tone === 'ink' ? ink : rule)
         }" stroke-width="${shape.width ?? 1}" stroke-linecap="round"/>`;
-      return `<text x="${shape.x}" y="${shape.y}" font-size="${shape.size * scale}"${shape.weight ? ` font-weight="${shape.weight}"` : ''}${
+      return `<text x="${shape.x}" y="${shape.y}"${shape.rotate ? ` transform="rotate(${shape.rotate} ${shape.x} ${shape.y})"` : ''} font-size="${shape.size * scale}"${shape.weight ? ` font-weight="${shape.weight}"` : ''}${
         shape.anchor ? ` text-anchor="${shape.anchor}"` : ''
       } fill="${shape.color ?? (shape.tone === 'muted' ? muted : ink)}">${esc(shape.text)}${shape.after ? `<tspan font-weight="400" fill="${muted}">${esc(shape.after)}</tspan>` : ''}</text>`;
     })
@@ -185,8 +186,9 @@ export function Bars3D({ items, colourOf, vertical = false, done = null }) {
 }
 
 // Any chart made of shapes, sized to its box: the bars grow in, the rest
-// (tracks, lines, words) stays still.
-export function ShapesChart({ build, vertical = false, label }) {
+// (tracks, lines, words) stays still. Shapes with an id belong to one item:
+// pointing at its 'hit' area makes it the active one and dims the others.
+export function ShapesChart({ build, vertical = false, label, active = null, onActive }) {
   const [ref, width] = useWidth();
   const [shown, setShown] = useState(false);
   useEffect(() => {
@@ -194,10 +196,21 @@ export function ShapesChart({ build, vertical = false, label }) {
     return () => cancelAnimationFrame(frame);
   }, []);
   const { shapes, height, floor = 0 } = width ? build(width - DEPTH_X) : { shapes: [], height: 0 };
+  const dim = (shape) => ({
+    opacity: active === null || shape.id === undefined || shape.id === active ? 1 : 0.35,
+    transition: 'opacity 200ms',
+  });
   return (
     <div ref={ref} className="w-full min-w-0">
       {width > 0 && (
-        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+        <svg
+          width={width}
+          height={height}
+          viewBox={`0 0 ${width} ${height}`}
+          role="img"
+          aria-label={label}
+          onPointerLeave={() => onActive?.(null)}
+        >
           {/* The empty track goes under the bar. */}
           {shapes
             .filter((shape) => shape.fill === 'track')
@@ -217,15 +230,24 @@ export function ShapesChart({ build, vertical = false, label }) {
               .map((shape, index) =>
                 shape.kind === 'polygon' ? (
                   // eslint-disable-next-line react/no-array-index-key
-                  <polygon key={index} points={shape.points} fill={shape.fill} />
+                  <polygon key={index} points={shape.points} fill={shape.fill} style={dim(shape)} />
                 ) : (
                   // eslint-disable-next-line react/no-array-index-key
-                  <rect key={index} x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={shape.r} fill={shape.fill} />
+                  <rect
+                    key={index}
+                    x={shape.x}
+                    y={shape.y}
+                    width={shape.w}
+                    height={shape.h}
+                    rx={shape.r}
+                    fill={shape.fill}
+                    style={dim(shape)}
+                  />
                 ),
               )}
           </g>
           {shapes
-            .filter((shape) => !shape.bar && shape.fill !== 'track')
+            .filter((shape) => !shape.bar && shape.fill !== 'track' && shape.kind !== 'hit')
             .map((shape, index) => {
               if (shape.kind === 'rect')
                 return (
@@ -253,6 +275,7 @@ export function ShapesChart({ build, vertical = false, label }) {
                     stroke={shape.color ?? (shape.tone === 'ink' ? 'var(--color-ink)' : 'var(--color-line)')}
                     strokeWidth={shape.width ?? 1}
                     strokeLinecap="round"
+                    style={dim(shape)}
                   />
                 );
               return (
@@ -262,9 +285,11 @@ export function ShapesChart({ build, vertical = false, label }) {
                   x={shape.x}
                   y={shape.y}
                   fontSize={shape.size}
-                  fontWeight={shape.weight}
                   textAnchor={shape.anchor}
+                  transform={shape.rotate ? `rotate(${shape.rotate} ${shape.x} ${shape.y})` : undefined}
                   fill={shape.color ?? (shape.tone === 'muted' ? 'var(--color-muted)' : 'var(--color-ink)')}
+                  fontWeight={shape.id !== undefined && shape.id === active ? 600 : shape.weight}
+                  style={dim(shape)}
                 >
                   {shape.text}
                   {shape.after && (
@@ -275,6 +300,21 @@ export function ShapesChart({ build, vertical = false, label }) {
                 </text>
               );
             })}
+          {/* Where pointing picks an item. */}
+          {onActive &&
+            shapes
+              .filter((shape) => shape.kind === 'hit')
+              .map((shape) => (
+                <rect
+                  key={`hit${shape.id}`}
+                  x={shape.x}
+                  y={shape.y}
+                  width={shape.w}
+                  height={shape.h}
+                  fill="transparent"
+                  onPointerEnter={() => onActive(shape.id)}
+                />
+              ))}
         </svg>
       )}
     </div>

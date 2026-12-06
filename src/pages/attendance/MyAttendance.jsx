@@ -105,7 +105,7 @@ export function MonthSummary({ data, compact = false }) {
       <Tile label="Absent" value={summary.absent} tone={summary.absent ? 'text-rejected' : ''} />
       <Tile label="Leave" value={summary.leave} />
       <Tile label="Hours worked" value={hoursText(summary.minutes)} />
-      <Tile label="Regularizations left" value={`${regularization.left}/${regularization.limit}`} />
+      <Tile label="Regularizations sent" value={regularization.used} />
     </div>
   );
 }
@@ -164,9 +164,9 @@ export default function MyAttendance() {
             <StatCard
               index={5}
               ink="text-[#a8650b] dark:text-[#f5c26b]"
-              label="Regularizations left"
-              value={regularization.left}
-              note={`of ${regularization.limit}`}
+              label="Regularizations sent"
+              value={regularization.used}
+              note="this month"
               icon={CalendarClock}
             />
           </div>
@@ -208,14 +208,7 @@ export default function MyAttendance() {
           )}
         </Panel>
       </Reveal>
-      {regularizing && (
-        <RegularizeDialog
-          day={regularizing === 'pick' ? null : regularizing}
-          left={regularization.left}
-          limit={regularization.limit}
-          onClose={() => setRegularizing(null)}
-        />
-      )}
+      {regularizing && <RegularizeDialog day={regularizing === 'pick' ? null : regularizing} onClose={() => setRegularizing(null)} />}
     </div>
   );
 }

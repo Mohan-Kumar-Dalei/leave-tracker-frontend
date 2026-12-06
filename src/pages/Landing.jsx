@@ -501,7 +501,7 @@ function Hero({ home }) {
             className="inline-flex items-center gap-2.5 rounded-full border border-accent/20 bg-surface/60 px-3.5 py-1.5 text-[13px] text-muted backdrop-blur-sm dark:border-white/15 dark:bg-white/5 dark:text-white/70"
           >
             <Diamond />
-            For Contify teams in Bhubaneswar
+            Contify Teams
           </motion.p>
           <Lines
             as="h1"

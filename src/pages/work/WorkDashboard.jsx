@@ -144,8 +144,9 @@ function Ring({ share, size = 96 }) {
 
 // The dashboard's banner: the meadow scene from Home (sky, clouds, mountains,
 // grass in the wind, day or night by the clock), with how much of the target
-// is done as a ring and the month's numbers, each on dark glass over it.
-const GLASS = 'bg-black/40 ring-1 ring-white/15 backdrop-blur-sm';
+// is done as a ring and the month's numbers, each on light glass over it, so
+// the scene shows through; a soft shadow under the words keeps them clear.
+const GLASS = 'bg-black/20 ring-1 ring-white/20 backdrop-blur-[3px] [text-shadow:0_1px_3px_rgb(0_0_0/0.55)]';
 function Hero({ eyebrow, title, target, achieved, due = target, facts = [] }) {
   const share = due > 0 ? achieved / due : achieved > 0 ? 1 : 0;
   const difference = achieved - due;

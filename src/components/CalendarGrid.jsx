@@ -76,13 +76,16 @@ export function CalendarGrid({ year, month, today, eventsByDay, onMonthChange, m
           // Sundays and office holidays are days off, shown in red.
           const off = weekend || holiday;
           const isToday = cell === today;
+          // Every box is the same height: up to three entries, or two and
+          // how many more, so a busy day never makes its week taller.
+          const shown = events.length > 3 ? events.slice(0, 2) : events;
           // Days outside the month are empty boxes, not buttons.
           if (!cell) {
             return (
               <div
                 key={`blank-${index}`}
                 aria-hidden="true"
-                className={`min-h-14 border-b border-r border-line sm:min-h-[104px] ${weekend ? 'bg-bg/60' : ''} ${index % 7 === 6 ? 'border-r-0' : ''}`}
+                className={`h-14 border-b border-r border-line sm:h-28 ${weekend ? 'bg-bg/60' : ''} ${index % 7 === 6 ? 'border-r-0' : ''}`}
               />
             );
           }
@@ -93,7 +96,7 @@ export function CalendarGrid({ year, month, today, eventsByDay, onMonthChange, m
               onClick={() => setPicked(cell)}
               aria-label={`${slashDate(cell)}, ${events.length} ${events.length === 1 ? 'entry' : 'entries'}`}
               aria-pressed={cell === selected}
-              className={`flex min-h-14 min-w-0 flex-col items-stretch justify-start border-b border-r border-line p-1 text-left sm:min-h-[104px] sm:p-1.5 ${
+              className={`flex h-14 min-w-0 flex-col items-stretch justify-start overflow-hidden border-b border-r border-line p-1 text-left sm:h-28 sm:p-1.5 ${
                 holiday ? 'bg-rejected-soft/40' : weekend ? 'bg-bg/60' : ''
               } ${cell === selected ? 'bg-accent-soft' : ''} ${index % 7 === 6 ? 'border-r-0' : ''}`}
             >
@@ -107,7 +110,7 @@ export function CalendarGrid({ year, month, today, eventsByDay, onMonthChange, m
                     {Number(cell.slice(8))}
                   </span>
                   <span className="mt-1 hidden space-y-0.5 sm:block">
-                    {events.slice(0, 3).map((event) => (
+                    {shown.map((event) => (
                       <span
                         key={event.key}
                         title={event.detail}
@@ -116,7 +119,9 @@ export function CalendarGrid({ year, month, today, eventsByDay, onMonthChange, m
                         {event.label}
                       </span>
                     ))}
-                    {events.length > 3 && <span className="block px-1.5 text-[11px] text-muted">{events.length - 3} more</span>}
+                    {events.length > shown.length && (
+                      <span className="block px-1.5 text-[11px] text-muted">{events.length - shown.length} more</span>
+                    )}
                   </span>
                   {events.length > 0 && (
                     <span className="mt-0.5 block text-center text-xs font-medium tabular-nums text-accent sm:hidden">{events.length}</span>
@@ -136,7 +141,10 @@ export function CalendarGrid({ year, month, today, eventsByDay, onMonthChange, m
         <ul className="mt-2 space-y-2">
           {selectedEvents.map((event) => (
             <li key={event.key} className="flex items-center gap-2 text-sm">
-              <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-sm ${CHIP[event.tone]} ring-1 ring-inset ring-current/25`} />
+              <span
+                aria-hidden="true"
+                className={`h-2.5 w-2.5 shrink-0 rounded-sm ${CHIP[event.tone]} ring-1 ring-inset ring-current/25`}
+              />
               <span className="min-w-0">{event.detail}</span>
             </li>
           ))}

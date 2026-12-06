@@ -134,23 +134,22 @@ export function useCheck() {
 // A request to put a day right: the check-in and check-out it should have,
 // and why. Sent to whoever decides the person's leave. Opened on a day of
 // the month, or with no `day` to pick any day of the last few weeks.
-export function RegularizeDialog({ day: given = null, left: givenLeft, limit: givenLimit, onClose }) {
+export function RegularizeDialog({ day: given = null, onClose }) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const today = officeToday();
   const [date, setDate] = useState(() => given?.date ?? shiftDay(today, -1));
   const picking = !given;
-  // The picked day's month: its status, and how many requests are left in it.
+  // The day's month: its status, and how many requests were sent in it.
   const { data: month, isFetching } = useQuery({
     queryKey: ['attendance', 'month', date.slice(0, 7)],
     queryFn: () => api.get(`/attendance/month${toQuery({ month: date.slice(0, 7) })}`),
-    enabled: picking && /^\d{4}-\d{2}-\d{2}$/.test(date),
+    enabled: /^\d{4}-\d{2}-\d{2}$/.test(date),
     placeholderData: (previous) => previous,
   });
   const found = month?.days.find((item) => item.date === date);
   const day = given ?? found ?? { date, status: 'none' };
-  const left = given ? givenLeft : month?.month === date.slice(0, 7) ? month.regularization.left : null;
-  const limit = givenLimit ?? month?.regularization.limit ?? 3;
+  const sent = month?.month === date.slice(0, 7) ? month.regularization.used : null;
   const windowDays = month?.regularization.days ?? 30;
   const waiting = picking && month?.regularization.requests.some((item) => item.date === date && item.status === 'pending');
   const blocked =
@@ -174,7 +173,7 @@ export function RegularizeDialog({ day: given = null, left: givenLeft, limit: gi
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['attendance'] });
       const names = result.reviewers.map((person) => person.name).join(', ');
-      toast.success('Regularization sent', `${names ? `To ${names}. ` : ''}${result.left} of ${limit} left this month.`);
+      toast.success('Regularization sent', names ? `To ${names}.` : '');
       onClose();
     },
     onError: (issue) => setProblem(issue.message),
@@ -201,7 +200,7 @@ export function RegularizeDialog({ day: given = null, left: givenLeft, limit: gi
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button loading={send.isPending} onClick={submit} disabled={left === 0 || Boolean(blocked)}>
+          <Button loading={send.isPending} onClick={submit} disabled={Boolean(blocked)}>
             Send request
           </Button>
         </>
@@ -245,13 +244,9 @@ export function RegularizeDialog({ day: given = null, left: givenLeft, limit: gi
               </div>
             </div>
           )}
-          <p
-            className={`shrink-0 rounded-lg px-2.5 py-1.5 text-center text-[12px] ${left === 0 ? 'bg-rejected-soft text-rejected' : 'bg-sunken text-muted'}`}
-          >
-            <strong className="block text-base tabular-nums text-ink">
-              {left ?? '–'}/{limit}
-            </strong>
-            left this month
+          <p className="shrink-0 rounded-lg bg-sunken px-2.5 py-1.5 text-center text-[12px] text-muted">
+            <strong className="block text-base tabular-nums text-ink">{sent ?? '–'}</strong>
+            sent this month
           </p>
         </div>
         {blocked && <p className="rounded-lg bg-pending-soft px-3 py-2 text-[13px] text-pending">{blocked}</p>}
@@ -297,8 +292,8 @@ export function RegularizeDialog({ day: given = null, left: givenLeft, limit: gi
           />
         </div>
         <p className="text-[13px] text-muted">
-          It goes to whoever approves your leave. Approved, this day takes these times. You can send {limit} a month, for any of the last{' '}
-          {windowDays} days.
+          It goes to whoever approves your leave. Approved, this day takes these times. You can send as many as you need, for any of the
+          last {windowDays} days.
         </p>
         <FormError>{problem}</FormError>
       </div>

@@ -774,7 +774,7 @@ export function MyDashboard({ sheet, me, notes, onComments }) {
                 <thead className="sticky top-0 z-10 bg-surface">
                   <tr className="border-b border-line text-left text-xs text-muted">
                     <th className="px-4 py-2 font-medium sm:px-5">Day</th>
-                    <th className="px-2 py-2 font-medium">Work</th>
+                    <th className="px-3 py-2 font-medium">Work</th>
                     <th className="px-2 py-2 font-medium">Assigned by</th>
                     <th className="px-2 py-2 text-right font-medium">Target</th>
                     <th className="px-2 py-2 text-right font-medium">Done</th>
@@ -783,28 +783,37 @@ export function MyDashboard({ sheet, me, notes, onComments }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {mine.map((entry) => {
+                  {/* A day once, with its pieces of work beside it. */}
+                  {mine.map((entry, index) => {
                     const filled = entry.achieved !== null && entry.achieved !== undefined;
                     const said = notes[`${me.id}|${entry.date}`];
+                    const first = mine[index - 1]?.date !== entry.date;
+                    const last = mine[index + 1]?.date !== entry.date;
+                    const pad = `${first ? 'pt-2.5' : 'pt-1'} ${last ? 'pb-2.5' : 'pb-1'}`;
                     return (
                       <tr
                         key={entry.id}
-                        className={`border-b border-line last:border-b-0 ${entry.date === sheet.today ? 'bg-accent-soft/50' : ''}`}
+                        className={`align-top ${last ? 'border-b border-line last:border-b-0' : ''} ${entry.date === sheet.today ? 'bg-accent-soft/50' : ''}`}
                       >
-                        <td className="px-4 py-2.5 whitespace-nowrap sm:px-5">
-                          {dayLabel(entry.date)}
-                          <CommentsButton said={said} title={dayLabel(entry.date)} onOpen={onComments} />
-                        </td>
-                        <td className="px-2 py-2.5">{nameOf(entry)}</td>
-                        <td className="px-2 py-2.5 text-muted">{by(entry)}</td>
-                        <td className="px-2 py-2.5 text-right tabular-nums">{entry.target}</td>
-                        <td className="px-2 py-2.5 text-right tabular-nums">{filled ? entry.achieved : '—'}</td>
+                        {first && (
+                          <td
+                            rowSpan={mine.filter((other) => other.date === entry.date).length}
+                            className="border-r border-line px-4 py-2.5 whitespace-nowrap sm:px-5"
+                          >
+                            {dayLabel(entry.date)}
+                            <CommentsButton said={said} title={dayLabel(entry.date)} onOpen={onComments} />
+                          </td>
+                        )}
+                        <td className={`px-3 ${pad}`}>{nameOf(entry)}</td>
+                        <td className={`px-2 text-muted ${pad}`}>{by(entry)}</td>
+                        <td className={`px-2 text-right tabular-nums ${pad}`}>{entry.target}</td>
+                        <td className={`px-2 text-right tabular-nums ${pad}`}>{filled ? entry.achieved : '—'}</td>
                         <td
-                          className={`px-2 py-2.5 text-right tabular-nums ${filled ? tone(entry.achieved - entry.target) : 'text-muted'}`}
+                          className={`px-2 text-right tabular-nums ${pad} ${filled ? tone(entry.achieved - entry.target) : 'text-muted'}`}
                         >
                           {filled ? signed(entry.achieved - entry.target) : ''}
                         </td>
-                        <td className="px-4 py-2.5 sm:px-5">
+                        <td className={`px-4 sm:px-5 ${pad}`}>
                           <Status kind={statusOf(entry)} />
                         </td>
                       </tr>

@@ -407,11 +407,13 @@ export function AppShell() {
     const handle = later(() => {
       preloadPages();
       for (const item of current.items) prefetchPage(queryClient, position, item.to);
+      // The work tracker is opened every day and has the most to fetch.
+      if (user.workTracker && current.key !== 'work') prefetchPage(queryClient, position, 'work');
     });
     return () => cancel(handle);
     // The section's items are rebuilt each render; its key says when it changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current.key, position, queryClient]);
+  }, [current.key, position, queryClient, user.workTracker]);
 
   return (
     <div

@@ -6,7 +6,12 @@ import App from './App';
 import './index.css';
 import './lib/theme';
 import { AuthProvider } from './lib/auth';
+import { pageLoaders } from './lib/pageLoaders';
 import { ToastProvider } from './lib/toast';
+
+// Opened straight on the work tracker: its code starts downloading now, next
+// to the sign-in check, instead of after it.
+if (/\/work\/?$/.test(window.location.pathname)) pageLoaders.WorkTracker().catch(() => {});
 
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -7,7 +7,6 @@ import {
   ChevronUp,
   Download,
   FileText,
-  ExternalLink,
   Eye,
   Lock,
   MessageSquare,
@@ -24,6 +23,8 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { Tabs } from '../../components/Tabs';
+import { DayEditor, workName } from './DayEditor';
+import { WorkMailTab } from './WorkMailTab';
 import { SheetGrid } from './SheetGrid';
 import { MyDashboard, WorkDashboard, leadsHere } from './WorkDashboard';
 import { ChartSwitch, NotesLine, OutcomeChart, WorkReport, outcomesOf, useChartStyle } from './WorkReport';
@@ -37,7 +38,6 @@ import {
   PageHeading,
   Panel,
   PanelTitle,
-  RowsSkeleton,
   SelectBox,
   Spinner,
   TextArea,
@@ -100,420 +100,6 @@ function totalsOf(entries) {
     total.entries.push(entry);
   }
   return totals;
-}
-
-const countRule = (label) =>
-  z
-    .string()
-    .trim()
-    .refine((value) => value === '' || (!Number.isNaN(Number(value)) && Number(value) >= 0), `${label} must be 0 or more.`)
-    .refine((value) => value === '' || Number(value) <= 100000, `${label} is too big.`);
-const toCount = (value) => (value === '' || value === undefined ? undefined : Number(value));
-
-/* One person's day: their pieces of work, with the target (for a lead) and
-   what was achieved (for them, or a lead). */
-
-// What usually comes of the team's work, offered when counting it.
-const OUTCOMES = [
-  'Fixed',
-  'Unique',
-  'Not Unique',
-  'Integration Fixed',
-  'Highlight to tech team',
-  'Working fine',
-  'Webpage issue',
-  "Can't be fixed",
-  'Pending (doubt)',
-  'Already existing',
-  'Integrated',
-];
-
-// Where the work is done (a Google Sheet or a Contify admin page), as a link.
-function WorkSource({ entry }) {
-  if (!entry?.sourceName && !entry?.sourceUrl) return null;
-  const name = entry.sourceName || 'Open the sheet';
-  return entry.sourceUrl ? (
-    <a
-      href={entry.sourceUrl}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
-    >
-      {name}
-      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-    </a>
-  ) : (
-    <span>Work in {name}</span>
-  );
-}
-
-// The kind of work and its piece, as one name: "Sourcing › Sourcing Error Report".
-export const workName = (entry) =>
-  entry.category && entry.category.toLowerCase() !== entry.task.toLowerCase() ? `${entry.category} › ${entry.task}` : entry.task;
-
-// The choices for what came of a piece of work: the list its work type's
-// leads keep (Broken RSS: Fixed, Webpage Issue...), or the usual ones until
-// they set one.
-const outcomesFor = (entry, types = []) => {
-  const kind = (entry?.category || entry?.task || '').toLowerCase();
-  const list = types.find((type) => type.name.toLowerCase() === kind)?.outcomes ?? [];
-  return list.length ? list : OUTCOMES;
-};
-
-// A box to type into that lists the matching choices under it; a choice is
-// picked by a click, or with the arrow keys and Enter.
-function OutcomePicker({ value, options, onChange, invalid }) {
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
-  const words = value.trim().toLowerCase();
-  const exact = options.some((option) => option.toLowerCase() === words);
-  const shown = exact || !words ? options : options.filter((option) => option.toLowerCase().includes(words));
-  const choose = (option) => {
-    onChange(option);
-    setOpen(false);
-  };
-  return (
-    <div>
-      <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted" aria-hidden="true" />
-        <input
-          value={value}
-          maxLength={40}
-          role="combobox"
-          aria-expanded={open}
-          aria-autocomplete="list"
-          aria-label="What came of it"
-          placeholder="Search, e.g. Fixed"
-          onFocus={() => {
-            setOpen(true);
-            setActive(0);
-          }}
-          onBlur={() => setOpen(false)}
-          onChange={(event) => {
-            onChange(event.target.value);
-            setOpen(true);
-            setActive(0);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'ArrowDown') {
-              event.preventDefault();
-              setOpen(true);
-              setActive((at) => Math.min(shown.length - 1, at + 1));
-            } else if (event.key === 'ArrowUp') {
-              event.preventDefault();
-              setActive((at) => Math.max(0, at - 1));
-            } else if (event.key === 'Enter' && open && shown[active]) {
-              event.preventDefault();
-              choose(shown[active]);
-            } else if (event.key === 'Escape') {
-              setOpen(false);
-            }
-          }}
-          className={`${inputClass(invalid)} h-9! pl-8!`}
-        />
-      </div>
-      {open && (
-        <ul role="listbox" className="mt-1 max-h-44 overflow-y-auto rounded-lg border border-line bg-surface py-1 shadow-card">
-          {shown.length === 0 && <li className="px-3 py-1.5 text-sm text-muted">Not in the list for this work</li>}
-          {shown.map((option, index) => (
-            <li
-              key={option}
-              role="option"
-              aria-selected={index === active}
-              onMouseDown={(event) => {
-                event.preventDefault();
-                choose(option);
-              }}
-              onMouseEnter={() => setActive(index)}
-              className={`cursor-pointer px-3 py-1.5 text-sm ${index === active ? 'bg-accent-soft text-accent' : ''}`}
-            >
-              {option}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-// What came of the work: lines of a name and a count, saved on their own.
-// Each save adds to what is there, then the box is empty again; what was
-// saved shows above as plain text and goes into the day's comment. The name
-// is picked from the list for the work's type.
-function Counts({ entry, person, day, types = [], fromComment = false }) {
-  const options = outcomesFor(entry, types);
-  const queryClient = useQueryClient();
-  const toast = useToast();
-  const [lines, setLines] = useState([]);
-  const [error, setError] = useState('');
-  const saved = (entry?.breakdown ?? []).filter((line) => line.count > 0);
-  const save = useMutation({
-    mutationFn: () =>
-      api.put('/work/entries', {
-        user: person.id,
-        date: day.date,
-        task: entry.task,
-        addBreakdown: lines.map((line) => ({ label: line.label.trim(), count: Number(line.count) })),
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['work'] });
-      toast.success('Counts saved', 'Added to your comments for the day.');
-      setLines([]);
-    },
-    onError: (issue) => setError(issue.message),
-  });
-  const submit = () => {
-    if (!lines.length) return setError('Add a line first.');
-    const bad = lines.find((line) => !line.label.trim() || line.count === '' || Number.isNaN(Number(line.count)) || Number(line.count) < 0);
-    if (bad) return setError('Give every line a name and a count of 0 or more.');
-    const unknown = lines.find((line) => !options.some((option) => option.toLowerCase() === line.label.trim().toLowerCase()));
-    if (unknown) return setError(`Pick "${unknown.label.trim()}" from the list, or ask your team lead to add it.`);
-    // Written the way the list has it.
-    setLines(lines.map((line) => ({ ...line, label: options.find((option) => option.toLowerCase() === line.label.trim().toLowerCase()) })));
-    setError('');
-    return save.mutate();
-  };
-
-  return (
-    <div className="col-span-full rounded-lg border border-line bg-sunken/60 p-3">
-      <p className="text-[13px] font-semibold">What came of it</p>
-      <p className="mt-0.5 mb-2 text-sm text-muted">
-        {saved.length
-          ? `Saved: ${saved.map((line) => `${line.label} ${line.count}`).join(', ')}`
-          : 'Nothing counted yet, like Fixed 46 or Working fine 22.'}
-      </p>
-      <ul className="space-y-2">
-        {lines.map((line, index) => (
-          // eslint-disable-next-line react/no-array-index-key
-          <li key={index} className="flex items-start gap-2">
-            <div className="min-w-0 flex-1">
-              <OutcomePicker
-                value={line.label}
-                options={options}
-                invalid={Boolean(error) && !options.some((option) => option.toLowerCase() === line.label.trim().toLowerCase())}
-                onChange={(label) => setLines(lines.map((item, i) => (i === index ? { ...item, label } : item)))}
-              />
-            </div>
-            <div className="w-24 shrink-0">
-              <input
-                value={line.count}
-                inputMode="numeric"
-                aria-label={`How many ${line.label || ''}`.trim()}
-                placeholder="0"
-                onChange={(event) => setLines(lines.map((item, i) => (i === index ? { ...item, count: event.target.value } : item)))}
-                className={`${inputClass(error && (line.count === '' || Number.isNaN(Number(line.count))))} h-9! text-right tabular-nums`}
-              />
-            </div>
-            <IconButton label={`Remove ${line.label || 'this line'}`} onClick={() => setLines(lines.filter((_, i) => i !== index))}>
-              <X className="h-4 w-4" />
-            </IconButton>
-          </li>
-        ))}
-      </ul>
-      {error && <p className="mt-2 text-sm text-rejected">{error}</p>}
-      {/* Once the day has a custom comment, its counts come from there. */}
-      {fromComment ? (
-        <p className="mt-1 text-[13px] text-muted">These counts come from your custom comment for the day. Change them there.</p>
-      ) : (
-        <div className="mt-2 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setError('');
-              setLines([...lines, { label: '', count: '' }]);
-            }}
-            className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Add a line
-          </button>
-          {lines.length > 0 && (
-            <Button variant="secondary" loading={save.isPending} onClick={submit}>
-              Save counts
-            </Button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function WorkLine({ entry, person, day, today, onDone, wide = false, assigners = {}, types = [], fromComment = false }) {
-  const queryClient = useQueryClient();
-  const toast = useToast();
-  const future = day.date > today;
-  // Work the person added for themselves (no lead set its target): they may
-  // set its target and remove it. Work a lead assigned is the lead's.
-  const self = person.canFill && !person.canLead;
-  const own = self && (!entry || !entry.targetBy || entry.targetBy === person.id);
-  const mayTarget = person.canLead || own;
-  const mayFill = person.canFill && !future;
-  // Who set this target, said under it.
-  const setBy = !entry?.targetBy
-    ? entry && own && entry.target > 0
-      ? 'Your own target'
-      : null
-    : entry.targetBy === person.id
-      ? 'Set by you'
-      : `Set by ${assigners[entry.targetBy] ?? 'your lead'}`;
-  const saved = entry?.achieved ?? null;
-  const adding = !entry;
-  // The achieved box starts empty: what was saved shows under it, and a new
-  // number replaces it.
-  const form = useZodForm(
-    z.object({
-      category: adding ? z.string().min(1, 'Pick the work.') : z.string(),
-      task: z.string().trim().max(60, 'Keep it under 60 characters.'),
-      target: countRule('The target'),
-      achieved: countRule('Achieved'),
-      overtime: countRule('OT'),
-    }),
-    {
-      category: entry?.category ?? '',
-      task: entry?.task ?? '',
-      target: entry ? String(entry.target ?? 0) : '',
-      achieved: '',
-      overtime: entry?.overtime ? String(entry.overtime) : '',
-    },
-  );
-  const { errors } = form.formState;
-
-  const save = useMutation({
-    mutationFn: (fields) =>
-      api.put('/work/entries', {
-        user: person.id,
-        date: day.date,
-        ...(adding ? { category: fields.category } : {}),
-        task: adding ? fields.task.trim() || fields.category : entry.task,
-        ...(mayTarget && fields.target !== '' ? { target: toCount(fields.target) } : {}),
-        ...(mayFill
-          ? {
-              ...(fields.achieved !== '' ? { achieved: toCount(fields.achieved) } : {}),
-              overtime: toCount(fields.overtime) ?? 0,
-            }
-          : {}),
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['work'] });
-      toast.success('Saved');
-      form.setValue('achieved', '');
-      onDone?.();
-    },
-    onError: (issue) => showServerError(form, issue, ['task', 'target', 'achieved', 'overtime']),
-  });
-  const remove = useMutation({
-    mutationFn: () => api.delete(`/work/entries/${entry.id}`),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['work'] });
-      toast.success('Removed');
-    },
-    onError: (issue) => toast.error('Could not remove it', issue.message),
-  });
-
-  const typed = form.watch('achieved');
-  const target = form.watch('target');
-  const achieved = typed !== '' ? Number(typed) : saved;
-  const difference = achieved !== null && target !== '' ? achieved - Number(target) : null;
-
-  const piece = entry?.category && entry.category.toLowerCase() !== entry.task.toLowerCase();
-  const chip = (
-    <span
-      className={`min-w-12 rounded-md px-2 py-1 text-center text-sm font-semibold tabular-nums ${
-        difference === null ? 'bg-sunken text-muted' : difference < 0 ? 'bg-rejected-soft text-rejected' : 'bg-approved-soft text-approved'
-      }`}
-      title="Achieved minus target"
-    >
-      {difference === null ? '—' : signed(difference)}
-    </span>
-  );
-
-  return (
-    <form
-      noValidate
-      onSubmit={form.handleSubmit((fields) => save.mutate(fields))}
-      className="mt-3 rounded-xl border border-line bg-surface p-3 sm:p-4"
-    >
-      {entry ? (
-        <div className="mb-3 flex items-start gap-2">
-          <div className="min-w-0 flex-1">
-            {piece && <p className="text-[11px] font-medium tracking-wide text-muted uppercase">{entry.category}</p>}
-            <p className="leading-snug font-semibold [overflow-wrap:anywhere]">{entry.task}</p>
-            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
-              {setBy && <span>{setBy}</span>}
-              {setBy && (entry.sourceUrl || entry.sourceName) && <span aria-hidden="true">·</span>}
-              <WorkSource entry={entry} />
-            </p>
-          </div>
-          {chip}
-          {(person.canLead || own) && (
-            <IconButton label={`Remove ${workName(entry)}`} onClick={() => remove.mutate()} className="-my-1">
-              <Trash2 className="h-4 w-4" />
-            </IconButton>
-          )}
-        </div>
-      ) : (
-        <div className="mb-3 grid gap-3 sm:grid-cols-2">
-          <Field
-            label="Work"
-            hint={types.length ? undefined : 'No work types for this department yet. The assistant manager adds them under Work types.'}
-            error={errors.category?.message}
-          >
-            {(id) => (
-              <SelectBox
-                id={id}
-                className="w-full"
-                error={errors.category?.message}
-                value={form.watch('category')}
-                onChange={(event) => form.setValue('category', event.target.value, { shouldValidate: true })}
-              >
-                <option value="">Pick the work</option>
-                {types.map((type) => (
-                  <option key={type.id} value={type.name}>
-                    {type.name}
-                  </option>
-                ))}
-              </SelectBox>
-            )}
-          </Field>
-          <TextInput
-            label="Piece of it (optional)"
-            placeholder="Sourcing Error Report"
-            error={errors.task?.message}
-            {...form.register('task')}
-          />
-        </div>
-      )}
-      <div className={`grid grid-cols-3 gap-3 ${wide ? 'sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-start' : ''}`}>
-        <TextInput label="Target" inputMode="decimal" disabled={!mayTarget} error={errors.target?.message} {...form.register('target')} />
-        <TextInput
-          label="Achieved"
-          inputMode="decimal"
-          disabled={!mayFill}
-          placeholder={saved !== null ? String(saved) : undefined}
-          hint={future ? 'On the day' : saved !== null ? `Saved: ${saved}` : undefined}
-          error={errors.achieved?.message}
-          {...form.register('achieved')}
-        />
-        <TextInput label="OT" inputMode="decimal" disabled={!mayFill} error={errors.overtime?.message} {...form.register('overtime')} />
-        <div className={`col-span-3 flex items-center justify-end gap-2 ${wide ? 'sm:col-span-1 sm:mt-[25px]' : ''}`}>
-          {!entry && chip}
-          <Button type="submit" variant="secondary" loading={save.isPending}>
-            Save
-          </Button>
-        </div>
-      </div>
-      {entry && mayFill && (
-        <div className="mt-3">
-          <Counts entry={entry} person={person} day={day} types={types} fromComment={fromComment} />
-        </div>
-      )}
-      {formError(form) && (
-        <div className="mt-3">
-          <FormError>{formError(form)}</FormError>
-        </div>
-      )}
-    </form>
-  );
 }
 
 /* Comments on a day, like the comments people put on a cell in the Google
@@ -855,11 +441,19 @@ function CommentForm({ person, day, tasks = [], onDone }) {
 }
 
 function DayDialog({ open, person, day, total, today, tasks, comments, focusComment, onClose, assigners, types = [], dayNote = null }) {
-  const [adding, setAdding] = useState(false);
   const entries = total?.entries ?? [];
   const mayChange = person?.canLead || person?.canFill;
-  // Working from home is one piece of work a day.
-  const canAdd = mayChange;
+  const talk = person && (
+    <Comments
+      person={person}
+      day={day}
+      comments={comments}
+      startAdding={focusComment}
+      tasks={entries.map((entry) => entry.task)}
+      dayNote={dayNote}
+      canNote={Boolean(person.canFill) && day.date <= today}
+    />
+  );
   return (
     <Dialog open={open} onClose={onClose} title={person ? `${person.name}, ${dayTitle(day.date)}` : ''} kind="modal">
       {person && (
@@ -871,48 +465,26 @@ function DayDialog({ open, person, day, total, today, tasks, comments, focusComm
               ] ?? 'On half-day leave this day.'}
             </p>
           )}
-          {entries.length === 0 && !adding && <p className="py-3 text-sm text-muted">No work set for this day yet.</p>}
+          {entries.length === 0 && <p className="py-3 text-sm text-muted">No work set for this day yet.</p>}
           {mayChange ? (
-            entries.map((entry) => (
-              <WorkLine
-                key={`${entry.id}-${entry.updatedAt}`}
-                entry={entry}
-                person={person}
-                day={day}
-                today={today}
-                assigners={assigners}
-                types={types}
-                fromComment={Boolean(dayNote)}
-              />
-            ))
+            <DayEditor person={person} day={day} today={today} entries={entries} assigners={assigners} types={types} dayNote={dayNote}>
+              {talk}
+            </DayEditor>
           ) : (
-            <ul className="divide-y divide-line text-sm">
-              {entries.map((entry) => (
-                <li key={entry.id} className="flex justify-between gap-3 py-2">
-                  <span>{workName(entry)}</span>
-                  <span className="tabular-nums text-muted">
-                    {entry.achieved ?? '—'} of {entry.target}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className="divide-y divide-line text-sm">
+                {entries.map((entry) => (
+                  <li key={entry.id} className="flex justify-between gap-3 py-2">
+                    <span>{workName(entry)}</span>
+                    <span className="tabular-nums text-muted">
+                      {entry.achieved ?? '—'} of {entry.target}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {talk}
+            </>
           )}
-          {adding && <WorkLine person={person} day={day} today={today} onDone={() => setAdding(false)} types={types} />}
-          {canAdd && !adding && (
-            <Button variant="ghost" className="mt-2" onClick={() => setAdding(true)}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              {entries.length ? 'Add other work' : 'Add work'}
-            </Button>
-          )}
-          <Comments
-            person={person}
-            day={day}
-            comments={comments}
-            startAdding={focusComment}
-            tasks={entries.map((entry) => entry.task)}
-            dayNote={dayNote}
-            canNote={Boolean(person.canFill) && day.date <= today}
-          />
         </div>
       )}
     </Dialog>
@@ -1407,17 +979,57 @@ function TargetsDialog({ open, sheet, onClose }) {
 const shortDayName = (date) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 
-function MyDay({ sheet, me, totals, tasks, notes }) {
-  const assigners = sheet.assigners ?? {};
-  // The month's working days (Sundays and holidays are off).
-  const workingDays = sheet.days.filter((item) => !item.off);
-  const inMonth = workingDays.some((item) => item.date === sheet.today);
-  const [picked, setPicked] = useState(
-    () =>
-      (inMonth ? sheet.today : null) ?? workingDays.filter((item) => item.date <= sheet.today).at(-1)?.date ?? workingDays[0]?.date ?? null,
+// The day open in My work and Mail: the one picked while it is in the month
+// shown, else today, else the month's last working day so far. `past` keeps to
+// days that have come (there is nothing to mail for the others).
+function dayOf(sheet, picked, past = false) {
+  // Sundays and holidays are off.
+  const working = sheet.days.filter((item) => !item.off && (!past || item.date <= sheet.today));
+  return (
+    working.find((item) => item.date === picked) ??
+    working.find((item) => item.date === sheet.today) ??
+    working.filter((item) => item.date <= sheet.today).at(-1) ??
+    working[0]
   );
-  const [adding, setAdding] = useState(false);
-  const day = sheet.days.find((item) => item.date === picked);
+}
+
+function DayPicker({ sheet, value, onChange, past = false }) {
+  return (
+    <SelectBox aria-label="Day" value={value} onChange={(event) => onChange(event.target.value)}>
+      {sheet.days
+        .filter((item) => !item.off && (!past || item.date <= sheet.today))
+        .map((item) => (
+          <option key={item.date} value={item.date}>
+            {shortDayName(item.date)}
+            {item.date === sheet.today ? ' (today)' : ''}
+          </option>
+        ))}
+    </SelectBox>
+  );
+}
+
+// The Mail tab: one day's work details, mailed to whoever it is for.
+function MyMail({ sheet, me, totals, picked, onPick, onWork }) {
+  const day = dayOf(sheet, picked, true);
+  if (!day) return <Empty title="Nothing to mail">No working day of this month has come yet.</Empty>;
+  return (
+    <WorkMailTab
+      key={day.date}
+      person={me}
+      day={day}
+      today={sheet.today}
+      entries={totals[`${me.id}|${day.date}`]?.entries ?? []}
+      types={sheet.types ?? []}
+      dayNote={(sheet.dayNotes ?? []).find((item) => item.user === me.id && item.date === day.date) ?? null}
+      dayPicker={<DayPicker sheet={sheet} value={day.date} onChange={onPick} past />}
+      onWork={onWork}
+    />
+  );
+}
+
+function MyDay({ sheet, me, totals, notes, picked, onPick, tall }) {
+  const assigners = sheet.assigners ?? {};
+  const day = dayOf(sheet, picked);
   if (!day) return <Empty title="No working days">There is no working day to fill in this month.</Empty>;
   const isToday = day.date === sheet.today;
   const ahead = day.date > sheet.today;
@@ -1428,71 +1040,50 @@ function MyDay({ sheet, me, totals, tasks, notes }) {
   // The day picked only, not the month: its target and what was done.
   const target = total?.target ?? 0;
   const achieved = total?.achieved ?? 0;
-  const canAdd = true;
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[2fr_1fr] lg:items-stretch">
-      <Panel className="lg:h-full">
-        <PanelTitle
-          action={
-            <SelectBox
-              aria-label="Day"
-              value={day.date}
-              onChange={(event) => {
-                setPicked(event.target.value);
-                setAdding(false);
-              }}
-            >
-              {workingDays.map((item) => (
-                <option key={item.date} value={item.date}>
-                  {shortDayName(item.date)}
-                  {item.date === sheet.today ? ' (today)' : ''}
-                </option>
-              ))}
-            </SelectBox>
-          }
-        >
+    // Both sides are as tall as the screen allows and scroll inside, so they
+    // always start and end level.
+    <div
+      className={`grid items-start gap-4 lg:min-h-[420px] lg:grid-cols-[2fr_1fr] lg:items-stretch ${tall ? 'lg:h-full' : 'lg:h-[calc(100dvh-268px)]'}`}
+    >
+      {/* Clipped, not hidden, so its Save bar can stay in view on a phone. */}
+      <Panel className="min-w-0 overflow-clip! lg:flex lg:min-h-0 lg:flex-col">
+        <PanelTitle action={<DayPicker sheet={sheet} value={day.date} onChange={onPick} />}>
           {isToday ? `Today, ${dayTitle(day.date)}` : dayTitle(day.date)}
         </PanelTitle>
-        <div className="px-4 pb-3 sm:px-5">
-          {entries.length === 0 && !adding && (
+        <div className="px-4 pb-3 sm:px-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+          {entries.length === 0 && (
             <p className="py-3 text-sm text-muted">
               {ahead
                 ? 'No target set for this day yet.'
                 : `No target set for ${isToday ? 'today' : 'this day'} yet. You can still fill in what you did.`}
             </p>
           )}
-          {entries.map((entry) => (
-            <WorkLine
-              key={`${entry.id}-${entry.updatedAt}`}
-              entry={entry}
-              person={me}
-              day={day}
-              today={sheet.today}
-              assigners={assigners}
-              types={sheet.types ?? []}
-              fromComment={Boolean(myNote)}
-              wide
-            />
-          ))}
-          {adding && <WorkLine person={me} day={day} today={sheet.today} onDone={() => setAdding(false)} types={sheet.types ?? []} wide />}
-          {canAdd && !adding && !ahead && (
-            <Button variant="ghost" className="mt-2" onClick={() => setAdding(true)}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              {entries.length ? 'Add other work' : 'Add work'}
-            </Button>
-          )}
-          <Comments
+          <DayEditor
+            key={day.date}
             person={me}
             day={day}
-            comments={notes[`${me.id}|${day.date}`]}
-            tasks={entries.map((entry) => entry.task)}
+            today={sheet.today}
+            entries={entries}
+            assigners={assigners}
+            types={sheet.types ?? []}
             dayNote={myNote}
-            canNote={!ahead}
-          />
+            savedHint={ahead ? undefined : 'To mail it, open the Mail tab.'}
+            barClass="max-lg:bottom-16 lg:-bottom-3"
+          >
+            <Comments
+              person={me}
+              day={day}
+              comments={notes[`${me.id}|${day.date}`]}
+              tasks={entries.map((entry) => entry.task)}
+              dayNote={myNote}
+              canNote={!ahead}
+            />
+          </DayEditor>
         </div>
       </Panel>
-      <div className="flex flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-4 lg:min-h-0">
         <Panel>
           <PanelTitle>{isToday ? 'Today' : shortDayName(day.date)}</PanelTitle>
           <dl className="grid grid-cols-3 gap-2 px-4 py-4 text-center sm:px-5">
@@ -1539,9 +1130,9 @@ function MyOutcomes({ entries, me, when, dayNotes = [] }) {
   }
   if (ownCounts.length) byWork.set('Custom comment', [{ breakdown: ownCounts }]);
   return (
-    // Fills the rest of its column, so My work's two sides end level.
-    <Panel className="lg:flex-1">
-      <div className="flex min-h-12 items-center justify-between gap-2 border-b border-line px-4 py-2 sm:px-5">
+    // Takes the rest of its column, down to where the other side ends.
+    <Panel className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto!">
+      <div className="flex min-h-12 items-center justify-between gap-2 border-b border-line bg-surface px-4 py-2 sm:px-5 lg:sticky lg:top-0 lg:z-10">
         <h2 className="text-sm font-semibold">What came of it</h2>
         {items.length > 0 && <ChartSwitch value={style} onChange={setStyle} picture={{ title, subtitle: when, items, done }} compact />}
       </div>
@@ -1552,7 +1143,7 @@ function MyOutcomes({ entries, me, when, dayNotes = [] }) {
         </p>
       </div>
       {items.length === 0 ? (
-        <p className="px-4 py-5 text-sm text-muted sm:px-5">Nothing counted on this day yet. Save counts under your work, like Fixed 46.</p>
+        <p className="px-4 py-5 text-sm text-muted sm:px-5">Nothing counted on this day yet. Add a line under your work, like Fixed 46.</p>
       ) : (
         <div className="space-y-4 px-4 py-4 sm:px-5">
           <dl className="grid grid-cols-2 gap-2">
@@ -1765,12 +1356,73 @@ function MoreMenu({ items }) {
   );
 }
 
+const ABOUT = 'Daily targets and what everyone achieved, like the team sheet. Plus means more than the target, minus means less.';
+
+// The tracker while its data is on the way: the real heading and tabs, which
+// work already, and the shape of what is coming under them, so the page opens
+// at once and only the numbers arrive a moment later.
+function OpeningTracker({ user, tab, onTab }) {
+  const block = 'animate-pulse rounded-lg bg-sunken motion-reduce:animate-none';
+  const now = new Date();
+  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const lines = (count) => Array.from({ length: count }, (_, index) => <div key={index} className={`h-10 ${block}`} />);
+  const leads = (user.position ?? 'employee') !== 'employee' || user.teamLead;
+  return (
+    <div>
+      <PageHeading title="Work tracker">{ABOUT}</PageHeading>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <Tabs
+          label="Work tracker views"
+          tabs={[
+            { id: 'dashboard', label: 'Dashboard' },
+            ...(user.position !== 'hr' ? [{ id: 'mine', label: 'My work' }] : []),
+            { id: 'sheet', label: 'Team sheet' },
+            ...(user.position !== 'hr' ? [{ id: 'mail', label: 'Mail' }] : []),
+            ...(leads ? [{ id: 'report', label: 'Report' }] : []),
+          ]}
+          value={tab}
+          onChange={onTab}
+        />
+        {tab !== 'sheet' && <h2 className="min-w-36 text-center text-base font-semibold tabular-nums sm:mr-10">{monthTitle(month)}</h2>}
+      </div>
+      <div role="status" aria-label="Loading the work">
+        {tab === 'mine' ? (
+          <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+            <Panel>
+              <PanelTitle>Today</PanelTitle>
+              <div className="space-y-3 p-4 sm:p-5">
+                <div className={`h-5 w-48 ${block}`} />
+                <div className="grid grid-cols-3 gap-3">{lines(3)}</div>
+                <div className={`h-24 ${block}`} />
+              </div>
+            </Panel>
+            <Panel>
+              <PanelTitle>Today</PanelTitle>
+              <div className="grid grid-cols-3 gap-2 p-4">{lines(3)}</div>
+            </Panel>
+          </div>
+        ) : (
+          <Panel>
+            {tab !== 'sheet' && <div className="h-44 animate-pulse bg-sunken motion-reduce:animate-none" />}
+            <div className="space-y-3 p-4 sm:p-5">{lines(tab === 'sheet' ? 10 : 5)}</div>
+          </Panel>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function WorkTracker() {
   const { user } = useAuth();
   const [month, setMonth] = useState(null);
   const [department, setDepartment] = useState(null);
   // The work tracker opens on the dashboard.
-  const [tab, setTab] = useState('dashboard');
+  const [tab, setTab] = useState(() => {
+    const asked = new URLSearchParams(window.location.search).get('tab');
+    return ['mine', 'mail'].includes(asked) ? asked : 'dashboard';
+  });
+  // The day open in My work and in Mail, the same one in both.
+  const [picked, setPicked] = useState(null);
   const [opened, setOpened] = useState(null);
   const [setting, setSetting] = useState(false);
   const [typesOpen, setTypesOpen] = useState(false);
@@ -1792,18 +1444,22 @@ export default function WorkTracker() {
     queryKey: ['work', month, department],
     queryFn: () => api.get(`/work/sheet${toQuery(query)}`),
     placeholderData: (previous) => previous,
+    // Coming back to the tracker shows what was there at once, and refreshes it.
+    gcTime: 30 * 60 * 1000,
   });
-  // Every department the viewer looks after, with its counts.
+  // Every department the viewer looks after, with its counts. Someone with
+  // only one has nothing to compare, so it is not asked for.
   const { data: overview } = useQuery({
     queryKey: ['work', 'departments', month],
     queryFn: () => api.get(`/work/departments${toQuery({ month: month ?? undefined })}`),
+    enabled: (sheet?.departments?.length ?? 0) > 1,
     placeholderData: (previous) => previous,
   });
   const totals = useMemo(() => totalsOf(sheet?.entries ?? []), [sheet]);
   const notes = useMemo(() => commentsOf(sheet?.comments ?? []), [sheet]);
   const reading = readingKey ? { title: readingKey.title, list: notes[`${readingKey.user}|${readingKey.date}`] ?? [] } : null;
 
-  if (isPending) return <RowsSkeleton rows={8} />;
+  if (isPending) return <OpeningTracker user={user} tab={tab} onTab={setTab} />;
   // Nothing to open (every department keeps its work private from HR and
   // the managers): the tab stays, and says so.
   if (isError && error?.status === 403) {
@@ -1823,7 +1479,7 @@ export default function WorkTracker() {
   const pickDepartment = (item) => item && setDepartment(item.name);
   // Someone not on this sheet (a manager looking at another department) has
   // no day of their own to fill in.
-  const shownTab = me || tab !== 'mine' ? tab : 'dashboard';
+  const shownTab = me || !['mine', 'mail'].includes(tab) ? tab : 'dashboard';
   // Excel keeps the sheet's colours, formulas and comment notes; CSV is the
   // plain numbers, for anything that reads a spreadsheet.
   const exportQuery = toQuery({ month: sheet.month, department: sheet.department });
@@ -1883,7 +1539,7 @@ export default function WorkTracker() {
             </>
           }
         >
-          Daily targets and what everyone achieved, like the team sheet. Plus means more than the target, minus means less.
+          {ABOUT}
         </PageHeading>
 
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -1893,6 +1549,7 @@ export default function WorkTracker() {
               { id: 'dashboard', label: 'Dashboard' },
               ...(me ? [{ id: 'mine', label: 'My work' }] : []),
               { id: 'sheet', label: 'Team sheet' },
+              ...(me ? [{ id: 'mail', label: 'Mail' }] : []),
               ...(sheet.canLead ? [{ id: 'report', label: 'Report' }] : []),
             ]}
             value={shownTab}
@@ -1955,7 +1612,7 @@ export default function WorkTracker() {
           ) : shownTab === 'mine' && me ? (
             // Each tab's pieces have keys of their own: the same key on two
             // pieces mixed them up, and going back to Dashboard showed them twice.
-            <div key="mine" className="space-y-4">
+            <div key="mine" className={leadsHere(sheet, me) ? 'space-y-4' : 'lg:h-full'}>
               {/* Someone who leads others sees the team on Dashboard, so
                   their own work's dashboard is here, at the top. */}
               {leadsHere(sheet, me) && (
@@ -1972,10 +1629,14 @@ export default function WorkTracker() {
                 sheet={sheet}
                 me={me}
                 totals={totals}
-                tasks={sheet.tasks}
                 notes={notes}
+                picked={picked}
+                onPick={setPicked}
+                tall={!leadsHere(sheet, me)}
               />
             </div>
+          ) : shownTab === 'mail' && me ? (
+            <MyMail key="mail" sheet={sheet} me={me} totals={totals} picked={picked} onPick={setPicked} onWork={() => setTab('mine')} />
           ) : (
             <div key="dashboard" className="space-y-4">
               {/* A manager over several departments sees them all first. */}

@@ -45,6 +45,8 @@ function queriesFor(position, path) {
       return [{ queryKey: ['team'], url: '/team' }];
     case 'employees':
       return staff && !id ? [{ queryKey: ['employees', '', 'active', 1], url: '/admin/employees?status=active&page=1&limit=200' }] : [];
+    case 'work':
+      return [{ queryKey: ['work', null, null], url: '/work/sheet' }];
     case 'setup':
       return [
         { queryKey: ['leave-types'], url: '/leave-types' },

@@ -19,40 +19,41 @@ const isDone = (entry) => (entry.achieved ?? null) !== null || (entry.breakdown 
 const nameOf = (entry) =>
   entry.category && entry.category.toLowerCase() !== entry.task.toLowerCase() ? `${entry.category} - ${entry.task}` : entry.task;
 
-export function workTable({ entries, counts = [], notes = [] }) {
-  const columns = entries.filter(isDone).map((entry) => ({
-    name: nameOf(entry),
-    total: entry.achieved ?? entry.breakdown.reduce((sum, line) => sum + line.count, 0),
-    lines: entry.breakdown ?? [],
-  }));
-  // Nothing done on any sheet is nothing to mail, whatever else was counted.
-  if (!columns.length) return null;
-  if (counts.length) columns.push({ name: 'Other counts', total: null, lines: counts });
-
-  const numbers = columns.map(({ lines }) => {
-    const byRow = new Map();
-    for (const line of lines) {
-      const key = rowOf(line.label).toLowerCase();
-      byRow.set(key, (byRow.get(key) ?? 0) + line.count);
-    }
-    return byRow;
-  });
-  const extra = new Map();
-  for (const line of columns.flatMap((column) => column.lines)) {
+// One piece of work in the table: its name, how many in all, then what came of
+// it, the way the day's comment tells it.
+function workRows({ name, total, lines }) {
+  const numbers = new Map();
+  for (const line of lines) {
     const label = rowOf(line.label);
-    if (USUAL.some(([usual]) => usual === label) || extra.has(label.toLowerCase())) continue;
-    extra.set(label.toLowerCase(), label);
+    const key = label.toLowerCase();
+    numbers.set(key, { label: numbers.get(key)?.label ?? label, value: (numbers.get(key)?.value ?? 0) + line.count });
   }
-  const labels = [...FIRST.map(([label]) => label), ...extra.values(), ...LAST.map(([label]) => label)];
+  const take = (label) => {
+    const found = numbers.get(label.toLowerCase());
+    numbers.delete(label.toLowerCase());
+    return found;
+  };
+  const first = FIRST.map(([label]) => take(label)).filter(Boolean);
+  const last = LAST.map(([label]) => take(label) ?? { label, value: 0 });
   return {
     label: 'Work Name',
-    columns: columns.map((column) => column.name),
-    rows: [
-      { label: 'Total Number', values: columns.map((column) => column.total ?? '-') },
-      ...labels.map((label) => ({ label, values: numbers.map((byRow) => byRow.get(label.toLowerCase()) ?? 0) })),
-    ],
-    note: notes.join(', '),
+    name,
+    rows: [...(total === null ? [] : [{ label: 'Total Number', value: total }]), ...first, ...numbers.values(), ...last],
   };
+}
+
+export function workTable({ entries, counts = [], notes = [] }) {
+  const works = entries.filter(isDone).map((entry) =>
+    workRows({
+      name: nameOf(entry),
+      total: entry.achieved ?? entry.breakdown.reduce((sum, line) => sum + line.count, 0),
+      lines: entry.breakdown ?? [],
+    }),
+  );
+  // Nothing done is nothing to mail, whatever else was counted.
+  if (!works.length) return null;
+  if (counts.length) works.push(workRows({ name: 'Other counts', total: null, lines: counts }));
+  return { works, note: notes.join(', ') };
 }
 
 // Counts added to what is already there, label by label, as the server does.

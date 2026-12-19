@@ -472,15 +472,15 @@ export function useDay({ person, day, today, entries, types = [], dayNote = null
   const table = mailing
     ? workTable({ entries: filled.map((row) => merged(row.entry, row.fields)), counts: dayNote?.counts ?? [], notes: dayNote?.notes ?? [] })
     : null;
-  // `table` is the mail's table changed by hand: just now, or in the last mail.
-  const lastTable = info?.sent?.table;
+  // `sheet` is the mail's table changed by hand: just now, or in the last mail.
+  const last = info?.sent?.sheet;
   const mail = {
     to: [],
     cc: [],
     subject: '',
     message: '',
     ...info,
-    ...(lastTable ? { table: { now: lastTable, from: null } } : {}),
+    ...(last ? { sheet: { now: last, from: null } } : {}),
     ...draft.mail,
   };
 
@@ -491,7 +491,7 @@ export function useDay({ person, day, today, entries, types = [], dayNote = null
         date: day.date,
         entries: changes,
         ...(mailing
-          ? { mail: { to: mail.to, cc: mail.cc, subject: mail.subject.trim(), message: mail.message.trim(), table: mail.table?.now } }
+          ? { mail: { to: mail.to, cc: mail.cc, subject: mail.subject.trim(), message: mail.message.trim(), sheet: mail.sheet?.now } }
           : {}),
       }),
     onSuccess: ({ entries: saved, mail: sent }) => {
@@ -531,10 +531,10 @@ export function useDay({ person, day, today, entries, types = [], dayNote = null
         ...(mail.to.length ? {} : { to: 'Add at least one person in To.' }),
         ...(mail.subject.trim().length >= 3 ? {} : { subject: 'Write a subject.' }),
         ...(mail.message.trim().length >= 2 ? {} : { message: 'Write a line for the mail.' }),
-        ...(!mail.table ||
-        [mail.table.now.label, ...mail.table.now.columns, ...mail.table.now.rows.map((row) => row.label)].every((name) => name.trim())
+        ...(!mail.sheet ||
+        mail.sheet.now.works.flatMap((work) => [work.label, work.name, ...work.rows.map((row) => row.label)]).every((name) => name.trim())
           ? {}
-          : { table: 'Give every row and column of the table a name, or remove it.' }),
+          : { sheet: 'Give every work and row of the table a name, or remove it.' }),
       };
       if (Object.keys(wrong).length) found.mail = wrong;
     }

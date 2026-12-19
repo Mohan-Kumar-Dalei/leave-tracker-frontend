@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { Pencil, Plus, RotateCcw, Send, X } from 'lucide-react';
-import { useState } from 'react';
+import { Pencil, Plus, RotateCcw, Send, Trash2, X } from 'lucide-react';
+import { Fragment, useState } from 'react';
 import { SendingFrom } from '../../components/GmailConnect';
 import { AddressField, SignatureCard } from '../../components/MailParts';
 import { Button, Empty, FormError, Panel, PanelTitle, TextArea, TextInput } from '../../components/ui';
@@ -25,37 +25,41 @@ function SentLine({ sent, names }) {
   );
 }
 
-// The table as it stands in the mail, on white like the mail itself.
+// The table as it stands in the mail, on white like the mail itself: each
+// piece of work under the last, its name and then what came of it.
 function MailTable({ day, table }) {
-  const cell = 'border border-black px-1.5 py-1';
+  const left = 'w-1/2 border border-black px-1.5 py-1 text-left font-bold whitespace-nowrap';
+  const right = 'w-1/2 border border-black px-1.5 py-1 text-center [overflow-wrap:anywhere]';
+  const many = table.works.length > 1;
   return (
     <div className="overflow-x-auto">
       <table className="w-full max-w-[38rem] border-collapse font-[Arial,Helvetica,sans-serif] text-[13px] text-black">
         <tbody>
           <tr className="bg-[#1155cc] text-white">
-            <th className={`${cell} text-center font-bold`}>Date</th>
-            <th colSpan={table.columns.length} className={`${cell} text-center font-bold`}>
-              {slashDate(day)}
-            </th>
+            <th className={`${left} text-center!`}>Date</th>
+            <th className={`${right} font-bold`}>{slashDate(day)}</th>
           </tr>
-          {[{ label: table.label, values: table.columns }, ...table.rows].map((row, index) => (
+          {table.works.map((work, at) => (
             // eslint-disable-next-line react/no-array-index-key
-            <tr key={index} className={index % 2 ? 'bg-[#f3f3f3]' : 'bg-white'}>
-              <th className={`${cell} text-left font-bold`}>{row.label}</th>
-              {row.values.map((value, column) => (
+            <Fragment key={at}>
+              {/* With more than one, a tint shows where each begins. */}
+              <tr className={many ? 'bg-[#dce6f9] font-bold' : 'bg-white'}>
+                <th className={left}>{work.label}</th>
+                <td className={right}>{work.name}</td>
+              </tr>
+              {work.rows.map((row, index) => (
                 // eslint-disable-next-line react/no-array-index-key
-                <td key={column} className={`${cell} text-center`}>
-                  {value}
-                </td>
+                <tr key={index} className={index % 2 ? 'bg-white' : 'bg-[#f3f3f3]'}>
+                  <th className={left}>{row.label}</th>
+                  <td className={right}>{row.value}</td>
+                </tr>
               ))}
-            </tr>
+            </Fragment>
           ))}
           {table.note && (
             <tr className="bg-white">
-              <th className={`${cell} text-left font-bold`}>Comment</th>
-              <td colSpan={table.columns.length} className={`${cell} text-center`}>
-                {table.note}
-              </td>
+              <th className={left}>Comment</th>
+              <td className={right}>{table.note}</td>
             </tr>
           )}
         </tbody>
@@ -69,122 +73,125 @@ function MailTable({ day, table }) {
 function TableEditor({ day, table, onChange }) {
   const cell = 'border border-black p-0';
   const box =
-    'block h-8 w-full min-w-24 bg-transparent px-1.5 text-[13px] text-black focus:bg-[#e8f0fe] focus:outline-2 focus:-outline-offset-2 focus:outline-[#1155cc] max-sm:h-11 max-sm:text-base';
-  const small = 'grid h-7 w-7 place-items-center rounded-md text-[#5f6368] hover:bg-[#f1f3f4] hover:text-[#b3261e] max-sm:h-11 max-sm:w-11';
-  const at = (list, index, value) => list.map((item, i) => (i === index ? value : item));
+    'block h-8 w-full bg-transparent px-1.5 text-[13px] text-black focus:bg-[#e8f0fe] focus:outline-2 focus:-outline-offset-2 focus:outline-[#1155cc] max-sm:h-11 max-sm:text-base';
+  const small = 'grid h-7 w-7 place-items-center rounded-md text-[#5f6368] hover:bg-[#f1f3f4] hover:text-[#b3261e] max-sm:h-11 max-sm:w-9';
+  const link = 'inline-flex items-center gap-1 font-medium text-[#1155cc] hover:underline max-sm:min-h-11';
+  const swap = (list, index, value) => list.map((item, i) => (i === index ? value : item));
   const without = (list, index) => list.filter((_, i) => i !== index);
-  const setRow = (index, change) => onChange({ ...table, rows: at(table.rows, index, { ...table.rows[index], ...change }) });
-  // Wide enough for what is in it, so no name or number is cut.
-  const fit = (text) => ({ minWidth: `${Math.min(30, text.length + 3)}ch` });
-  const names = (row) => row.label || 'this row';
+  // A long name wraps, so the numbers beside it stay in view.
+  const name = `${box} field-sizing-content h-auto! min-h-8 resize-none overflow-hidden py-1.5 leading-5 max-sm:min-h-11 max-sm:py-3`;
+  const oneLine = (event) => event.target.value.replace(/\s*\n\s*/g, ' ');
+  const setWork = (at, change) => onChange({ ...table, works: swap(table.works, at, { ...table.works[at], ...change }) });
+  const many = table.works.length > 1;
   return (
     <div>
       <div className="overflow-x-auto pb-1">
-        <table className="w-full border-collapse font-[Arial,Helvetica,sans-serif] text-[13px] text-black">
+        <table className="w-full table-fixed border-collapse font-[Arial,Helvetica,sans-serif] text-[13px] text-black">
           <tbody>
-            {table.columns.length > 1 && (
-              <tr>
-                <td />
-                {table.columns.map((column, index) => (
-                  // eslint-disable-next-line react/no-array-index-key
-                  <td key={index}>
-                    <button
-                      type="button"
-                      aria-label={`Remove the column ${column}`}
-                      title="Remove this column"
-                      className={`${small} mx-auto`}
-                      onClick={() =>
-                        onChange({
-                          ...table,
-                          columns: without(table.columns, index),
-                          rows: table.rows.map((row) => ({ ...row, values: without(row.values, index) })),
-                        })
-                      }
-                    >
-                      <X className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </td>
-                ))}
-                <td />
-              </tr>
-            )}
             <tr className="text-white">
               <th className="border border-black bg-[#1155cc] px-1.5 py-1 text-center font-bold">Date</th>
-              <th colSpan={table.columns.length} className="bg-[#1155cc] border border-black px-1.5 py-1 text-center font-bold">
-                {slashDate(day)}
-              </th>
-              <td className="w-8" />
+              <th className="border border-black bg-[#1155cc] px-1.5 py-1 text-center font-bold">{slashDate(day)}</th>
+              <td className="w-8 max-sm:w-10" />
             </tr>
-            <tr className="bg-white">
-              <td className={cell}>
-                <input
-                  aria-label="Name of the first row"
-                  maxLength={80}
-                  value={table.label}
-                  style={fit(table.label)}
-                  onChange={(event) => onChange({ ...table, label: event.target.value })}
-                  className={`${box} font-bold`}
-                />
-              </td>
-              {table.columns.map((column, index) => (
+            {table.works.map((work, at) => {
+              const setRow = (index, change) => setWork(at, { rows: swap(work.rows, index, { ...work.rows[index], ...change }) });
+              return (
                 // eslint-disable-next-line react/no-array-index-key
-                <td key={index} className={cell}>
-                  <input
-                    aria-label={`Name of column ${index + 1}`}
-                    maxLength={120}
-                    value={column}
-                    style={fit(column)}
-                    onChange={(event) => onChange({ ...table, columns: at(table.columns, index, event.target.value) })}
-                    className={`${box} text-center`}
-                  />
-                </td>
-              ))}
-              <td />
-            </tr>
-            {table.rows.map((row, index) => (
-              // eslint-disable-next-line react/no-array-index-key
-              <tr key={index} className={index % 2 ? 'bg-white' : 'bg-[#f3f3f3]'}>
-                <td className={cell}>
-                  <input
-                    aria-label={`Name of row ${index + 2}`}
-                    maxLength={80}
-                    placeholder="Row name"
-                    value={row.label}
-                    style={fit(row.label)}
-                    onChange={(event) => setRow(index, { label: event.target.value })}
-                    className={`${box} font-bold`}
-                  />
-                </td>
-                {row.values.map((value, column) => (
-                  // eslint-disable-next-line react/no-array-index-key
-                  <td key={column} className={cell}>
-                    <input
-                      aria-label={`${names(row)}, ${table.columns[column]}`}
-                      maxLength={300}
-                      value={value}
-                      style={fit(value)}
-                      onChange={(event) => setRow(index, { values: at(row.values, column, event.target.value) })}
-                      className={`${box} text-center`}
-                    />
-                  </td>
-                ))}
-                <td className="sticky right-0 w-8 bg-white pl-1">
-                  <button
-                    type="button"
-                    aria-label={`Remove ${names(row)}`}
-                    title="Remove this row"
-                    className={small}
-                    onClick={() => onChange({ ...table, rows: without(table.rows, index) })}
-                  >
-                    <X className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </td>
-              </tr>
-            ))}
+                <Fragment key={at}>
+                  <tr>
+                    <td className={`${cell} ${many ? 'bg-[#dce6f9]' : ''}`}>
+                      <textarea
+                        rows={1}
+                        aria-label={`Label of work ${at + 1}`}
+                        maxLength={80}
+                        value={work.label}
+                        onChange={(event) => setWork(at, { label: oneLine(event) })}
+                        className={`${name} font-bold`}
+                      />
+                    </td>
+                    <td className={`${cell} ${many ? 'bg-[#dce6f9]' : ''}`}>
+                      <textarea
+                        rows={1}
+                        aria-label={`Name of work ${at + 1}`}
+                        maxLength={120}
+                        placeholder="Work name"
+                        value={work.name}
+                        onChange={(event) => setWork(at, { name: oneLine(event) })}
+                        className={`${name} text-center ${many ? 'font-bold' : ''}`}
+                      />
+                    </td>
+                    <td className="sticky right-0 w-8 bg-white pl-1">
+                      {many && (
+                        <button
+                          type="button"
+                          aria-label={`Remove ${work.name || 'this work'} and its rows`}
+                          title="Remove this work"
+                          className={small}
+                          onClick={() => onChange({ ...table, works: without(table.works, at) })}
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                  {work.rows.map((row, index) => (
+                    // eslint-disable-next-line react/no-array-index-key
+                    <tr key={index} className={index % 2 ? 'bg-white' : 'bg-[#f3f3f3]'}>
+                      <td className={cell}>
+                        <textarea
+                          rows={1}
+                          aria-label={`Name of row ${index + 1}, ${work.name}`}
+                          maxLength={80}
+                          placeholder="Row name"
+                          value={row.label}
+                          onChange={(event) => setRow(index, { label: oneLine(event) })}
+                          className={`${name} font-bold`}
+                        />
+                      </td>
+                      <td className={cell}>
+                        <input
+                          aria-label={`${row.label || 'Row'}, ${work.name}`}
+                          maxLength={300}
+                          value={row.value}
+                          onChange={(event) => setRow(index, { value: event.target.value })}
+                          className={`${box} text-center`}
+                        />
+                      </td>
+                      <td className="sticky right-0 w-8 bg-white pl-1">
+                        <button
+                          type="button"
+                          aria-label={`Remove ${row.label || 'this row'}, ${work.name}`}
+                          title="Remove this row"
+                          className={small}
+                          onClick={() => setWork(at, { rows: without(work.rows, index) })}
+                        >
+                          <X className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {work.rows.length < 40 && (
+                    <tr>
+                      <td colSpan={2} className="border border-black bg-white px-1.5 py-1">
+                        <button
+                          type="button"
+                          className={link}
+                          onClick={() => setWork(at, { rows: [...work.rows, { label: '', value: '' }] })}
+                        >
+                          <Plus className="h-4 w-4" aria-hidden="true" />
+                          Add a row
+                        </button>
+                      </td>
+                      <td />
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
             {table.note && (
               <tr className="bg-white">
                 <th className="border border-black px-1.5 py-1 text-left font-bold">Comment</th>
-                <td colSpan={table.columns.length} className={cell}>
+                <td className={cell}>
                   <input
                     aria-label="Comment"
                     maxLength={2000}
@@ -199,34 +206,18 @@ function TableEditor({ day, table, onChange }) {
           </tbody>
         </table>
       </div>
-      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm font-medium text-[#1155cc]">
-        {table.rows.length < 40 && (
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 hover:underline max-sm:min-h-11"
-            onClick={() => onChange({ ...table, rows: [...table.rows, { label: '', values: table.columns.map(() => '') }] })}
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Add a row
-          </button>
-        )}
-        {table.columns.length < 12 && (
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 hover:underline max-sm:min-h-11"
-            onClick={() =>
-              onChange({
-                ...table,
-                columns: [...table.columns, ''],
-                rows: table.rows.map((row) => ({ ...row, values: [...row.values, ''] })),
-              })
-            }
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Add a column
-          </button>
-        )}
-      </div>
+      {table.works.length < 40 && (
+        <button
+          type="button"
+          className={`${link} mt-2 text-sm`}
+          onClick={() =>
+            onChange({ ...table, works: [...table.works, { label: 'Work Name', name: '', rows: [{ label: 'Total Number', value: '' }] }] })
+          }
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Add another work
+        </button>
+      )}
     </div>
   );
 }
@@ -234,8 +225,7 @@ function TableEditor({ day, table, onChange }) {
 // The table in boxes holds text, whatever it was counted as.
 const asText = (table) => ({
   ...table,
-  columns: table.columns.map(String),
-  rows: table.rows.map((row) => ({ label: row.label, values: row.values.map(String) })),
+  works: table.works.map((work) => ({ ...work, rows: work.rows.map((row) => ({ label: row.label, value: String(row.value) })) })),
 });
 
 // The tab: the mail on one side, how it will arrive on the other. Work typed in
@@ -253,9 +243,9 @@ export function WorkMailTab({ person, day, today, entries, types, dayNote, dayPi
   const [editing, setEditing] = useState(false);
   // `from` is the table My work made when the changing began.
   const made = table && asText(table);
-  const shown = mail.table?.now ?? made;
-  const before = Boolean(mail.table && !mail.table.from);
-  const moved = Boolean(mail.table?.from && made && mail.table.from !== JSON.stringify(made));
+  const shown = mail.sheet?.now ?? made;
+  const before = Boolean(mail.sheet && !mail.sheet.from);
+  const moved = Boolean(mail.sheet?.from && made && mail.sheet.from !== JSON.stringify(made));
   const { data: compose } = useQuery({ queryKey: ['compose'], queryFn: () => api.get('/me/compose') });
   const names = Object.fromEntries((compose?.contacts ?? []).map((contact) => [contact.email, contact.name]));
   const wrong = errors.mail ?? {};
@@ -293,7 +283,7 @@ export function WorkMailTab({ person, day, today, entries, types, dayNote, dayPi
             error={wrong.message}
             onChange={(event) => setMail({ message: event.target.value })}
           />
-          <FormError>{wrong.table ?? problem}</FormError>
+          <FormError>{wrong.sheet ?? problem}</FormError>
           <div className="flex flex-wrap items-center justify-end gap-3">
             {changes.length > 0 && <p className="text-[13px] text-muted">Your unsaved work is saved with it.</p>}
             <Button
@@ -313,8 +303,8 @@ export function WorkMailTab({ person, day, today, entries, types, dayNote, dayPi
           action={
             table && (
               <div className="flex items-center gap-2">
-                {mail.table && (
-                  <Button variant="ghost" onClick={() => setMail({ table: undefined })}>
+                {mail.sheet && (
+                  <Button variant="ghost" onClick={() => setMail({ sheet: undefined })}>
                     <RotateCcw className="h-4 w-4" aria-hidden="true" />
                     <span className="max-sm:sr-only">Undo changes</span>
                   </Button>
@@ -345,7 +335,7 @@ export function WorkMailTab({ person, day, today, entries, types, dayNote, dayPi
               <TableEditor
                 day={day.date}
                 table={shown}
-                onChange={(now) => setMail({ table: { now, from: mail.table ? mail.table.from : JSON.stringify(made) } })}
+                onChange={(now) => setMail({ sheet: { now, from: mail.sheet ? mail.sheet.from : JSON.stringify(made) } })}
               />
             ) : (
               <MailTable day={day.date} table={shown} />

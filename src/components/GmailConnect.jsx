@@ -10,9 +10,15 @@ import { useAppPath } from '../hooks/useAppPath';
 
 // Leave mails go from a person's own Gmail once they save a Gmail App
 // Password: 16 letters made in their Google account. Without one, mail goes
-// from the app under their name.
+// from the app under their name, if the server has a mailbox; else not at all.
 
 export const useGmail = () => useQuery({ queryKey: ['gmail'], queryFn: () => api.get('/me/gmail') });
+
+// Whether a mail this person sends can go anywhere.
+export function useCanMail() {
+  const { data } = useGmail();
+  return !data || data.connected || data.appCanMail !== false;
+}
 
 function AppPasswordConnect({ app }) {
   const queryClient = useQueryClient();
@@ -114,7 +120,12 @@ export function GmailPanel() {
         <Mail className="h-4 w-4 text-muted" aria-hidden="true" />
         Send from your Gmail
       </h2>
-      <p className="mt-1 text-sm text-muted">Your leave mails go from your own address and show in your Sent folder.</p>
+      <p className="mt-1 text-sm text-muted">Your mails go from your own address and show in your Sent folder.</p>
+      {data.available && !data.connected && data.appCanMail === false && (
+        <p role="status" className="mt-2 rounded-lg bg-pending-soft px-3 py-2 text-sm text-pending">
+          Until an App Password is saved, your leave and work mails do not go to anyone. The requests themselves still reach TeamDesk.
+        </p>
+      )}
       <div className="mt-4">
         <AppPasswordConnect app={data} />
       </div>
@@ -122,16 +133,31 @@ export function GmailPanel() {
   );
 }
 
-// One line above a mail being written: where it will be sent from.
-export function SendingFrom() {
+// One line above a mail being written: where it will be sent from, or that it
+// cannot go. `still` says what happens all the same.
+export function SendingFrom({ still }) {
   const appPath = useAppPath();
   const { data } = useGmail();
-  if (!data?.available) return null;
+  if (!data?.available) {
+    if (data?.appCanMail !== false) return null;
+    return <p className="rounded-lg bg-pending-soft px-3 py-2 text-[13px] text-pending">Mail will not go: it is not set up on the server yet.</p>;
+  }
 
   if (data.connected) {
     return (
       <p className="text-[13px] text-muted">
         Goes from your Gmail, <span className="text-ink">{data.email}</span>.
+      </p>
+    );
+  }
+  if (data.appCanMail === false) {
+    return (
+      <p role="status" className="rounded-lg bg-pending-soft px-3 py-2 text-[13px] text-pending">
+        {data.needsReconnect ? 'Mail will not go: Google stopped accepting your App Password. ' : 'Mail will not go from your account yet. '}
+        <Link to={appPath('/profile')} className="font-medium underline">
+          {data.needsReconnect ? 'Add a new one' : 'Add your Gmail App Password'}
+        </Link>{' '}
+        first.{still && ` ${still}`}
       </p>
     );
   }

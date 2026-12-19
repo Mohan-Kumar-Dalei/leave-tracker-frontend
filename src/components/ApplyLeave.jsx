@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form';
 import { api } from '../lib/api';
 import { dayWord, slashDate, weekday } from '../lib/dates';
 import { useToast } from '../lib/toast';
-import { SendingFrom, useGmail } from './GmailConnect';
+import { SendingFrom, useCanMail, useGmail } from './GmailConnect';
 import { AddressField, MailBody } from './MailParts';
 import { Select } from './Select';
 import { Button, Dialog, FormError, inputClass, SelectField, TextInput } from './ui';
@@ -110,6 +110,7 @@ function FormSkeleton() {
 function ApplyForm({ today, preset, formId, onDone, onBusy, onCanSend }) {
   const queryClient = useQueryClient();
   const toast = useToast();
+  const canMail = useCanMail();
   const ready = useFormData();
 
   const { data: typeData } = useQuery({ queryKey: ['leave-types'], queryFn: () => api.get('/leave-types') });
@@ -247,7 +248,12 @@ function ApplyForm({ today, preset, formId, onDone, onBusy, onCanSend }) {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries();
-      toast.success('Request sent', 'Your admin has been told by mail and on their dashboard.');
+      toast.success(
+        'Request sent',
+        canMail
+          ? 'Your admin has been told by mail and on their dashboard.'
+          : 'It is on your admin’s dashboard, but no mail went. Add your Gmail App Password in your profile.',
+      );
       onDone();
     },
     onError: (issue) => {
@@ -398,7 +404,7 @@ function ApplyForm({ today, preset, formId, onDone, onBusy, onCanSend }) {
 
       <fieldset className="space-y-1 rounded-lg border border-line px-3 py-2">
         <legend className="px-1 text-[13px] font-medium">Leave Application mail</legend>
-        <SendingFrom />
+        <SendingFrom still="Your request still reaches your admin in TeamDesk." />
         <AddressField
           label="To"
           value={chosenTo}

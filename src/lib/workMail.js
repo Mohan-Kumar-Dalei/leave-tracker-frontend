@@ -56,6 +56,12 @@ export function workTable({ entries, counts = [], notes = [] }) {
   return { works, note: notes.join(', ') };
 }
 
+// The same with every value as text, as the mail and the table in boxes hold it.
+export const asText = (table) => ({
+  ...table,
+  works: table.works.map((work) => ({ ...work, rows: work.rows.map((row) => ({ label: row.label, value: String(row.value) })) })),
+});
+
 // Counts added to what is already there, label by label, as the server does.
 export function addCounts(saved = [], more = []) {
   const totals = new Map(saved.map((line) => [line.label.toLowerCase(), { ...line }]));

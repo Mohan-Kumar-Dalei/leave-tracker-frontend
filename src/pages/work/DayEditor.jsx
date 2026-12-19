@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, Field, FormError, IconButton, SelectBox, TextInput, inputClass } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useToast } from '../../lib/toast';
-import { addCounts, workTable } from '../../lib/workMail';
+import { addCounts, asText, workTable } from '../../lib/workMail';
 
 /* One person's day: their pieces of work, each with the target (for a lead),
    what was achieved and what came of it, all saved by the one Save next to
@@ -473,16 +473,36 @@ export function useDay({ person, day, today, entries, types = [], dayNote = null
     ? workTable({ entries: filled.map((row) => merged(row.entry, row.fields)), counts: dayNote?.counts ?? [], notes: dayNote?.notes ?? [] })
     : null;
   // `sheet` is the mail's table changed by hand: just now, or in the last mail.
-  const last = info?.sent?.sheet;
+  // `from` is the table My work made when the changing began.
+  // Work added or changed since the last mail starts the table afresh, so none
+  // of it is left out.
+  const sent = info?.sent;
+  const made = table && asText(table);
+  const same = (one, two) => JSON.stringify(one) === JSON.stringify(two);
+  const renewed = Boolean(sent?.sheet && sent.made && made && !('sheet' in draft.mail) && !same(made, sent.made));
   const mail = {
     to: [],
     cc: [],
     subject: '',
     message: '',
     ...info,
-    ...(last ? { sheet: { now: last, from: null } } : {}),
+    ...(sent?.sheet && !renewed ? { sheet: { now: sent.sheet, from: sent.made ? JSON.stringify(sent.made) : null, mailed: true } } : {}),
     ...draft.mail,
   };
+
+  // A mail that went is sent again only once something in it is different.
+  const plain = (subject) => subject.replace(/^(re:\s*)+/i, '').trim();
+  const typed = draft.mail;
+  const asSent =
+    Boolean(sent?.made && made) &&
+    sent.status !== 'failed' &&
+    !changes.length &&
+    same(made, sent.made) &&
+    same(mail.sheet?.now ?? made, sent.sheet ?? sent.made) &&
+    (!typed.to || same([...typed.to].sort(), [...sent.to].sort())) &&
+    (!typed.cc || same([...typed.cc].sort(), [...sent.cc].sort())) &&
+    (typed.subject === undefined || [sent.subject, info.subject].some((subject) => plain(subject) === plain(typed.subject))) &&
+    (typed.message === undefined || [sent.message, info.message].some((message) => message.trim() === typed.message.trim()));
 
   const save = useMutation({
     mutationFn: () =>
@@ -563,7 +583,9 @@ export function useDay({ person, day, today, entries, types = [], dayNote = null
     problem,
     info,
     mail,
-    table,
+    made,
+    renewed,
+    asSent,
     saving: save.isPending,
     setDraft,
     setEntry,

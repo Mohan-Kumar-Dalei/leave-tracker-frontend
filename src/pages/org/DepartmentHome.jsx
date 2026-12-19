@@ -68,7 +68,8 @@ function InviteAssistant({ id, pending }) {
     onSuccess: ({ invite }) => {
       setSentLink(invite.link);
       queryClient.invalidateQueries({ queryKey: ['department', id] });
-      toast.success('Invitation sent', `${invite.name} gets a mail to join as assistant manager.`);
+      if (invite.sent) toast.success('Invitation sent', `${invite.name} gets a mail to join as assistant manager.`);
+      else toast.error('Invitation made, but the mail did not go', `Copy the link below and share it with ${invite.name} yourself.`);
     },
     onError: (issue) => showServerError(form, issue, ['name', 'email']),
   });
@@ -118,6 +119,10 @@ function InviteTeam({ id, joinLink }) {
   const send = useMutation({
     mutationFn: (list) => api.post(`/departments/${id}/join-link/mail`, { emails: list }),
     onSuccess: ({ sent, failed }) => {
+      if (!sent) {
+        toast.error('The mails did not go', 'Copy the join link and share it yourself, or add your Gmail App Password in your profile.');
+        return;
+      }
       mailForm.reset();
       toast.success('Invitations sent', `${sent} sent${failed ? `, ${failed} could not be sent` : ''}.`);
     },

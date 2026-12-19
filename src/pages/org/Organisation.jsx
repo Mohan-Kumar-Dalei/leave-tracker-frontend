@@ -173,13 +173,18 @@ function AddDepartmentWizard({ company, you, onClose }) {
         <div className="space-y-4 text-sm">
           <p>
             <span className="font-medium">{result.department.name}</span> is ready.{' '}
-            {result.invites.length ? 'The invitation went out:' : 'Nobody was invited yet.'}
+            {!result.invites.length
+              ? 'Nobody was invited yet.'
+              : result.invites.every((item) => item.sent)
+                ? 'The invitation went out:'
+                : 'An invitation could not be mailed. Copy its link and share it yourself:'}
           </p>
           {result.invites.map((item) => (
             <div key={item.email} className="space-y-2 rounded-lg bg-sunken p-3">
               <p>
                 <span className="font-medium">{item.name}</span>, {item.role === 'manager' ? 'Manager' : 'Assistant Manager'}
                 <span className="block text-[13px] text-muted">{item.email}</span>
+                {!item.sent && <span className="block text-[13px] text-rejected">The mail did not go.</span>}
               </p>
               <div className="flex gap-2">
                 <input

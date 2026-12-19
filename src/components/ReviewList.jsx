@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { dayRange, dayWord } from '../lib/dates';
 import { useToast } from '../lib/toast';
+import { useCanMail } from './GmailConnect';
 import { ReviewDialog } from './ReviewDialog';
 import { StatusBadge } from './StatusBadge';
 import { Button, ConfirmDialog } from './ui';
@@ -15,6 +16,7 @@ const DECIDED_HOLD_MS = 900;
 function useDecisions(items, keepFinished) {
   const [decided, setDecided] = useState({});
   const positions = useRef({});
+  const canMail = useCanMail();
   const queryClient = useQueryClient();
   const toast = useToast();
 
@@ -25,7 +27,9 @@ function useDecisions(items, keepFinished) {
       setDecided((current) => ({ ...current, [leave.id]: leave }));
       toast.success(
         decision === 'approved' ? 'Leave approved' : 'Leave rejected',
-        `${leave.user.name} has been told by mail and on their dashboard.`,
+        canMail
+          ? `${leave.user.name} has been told by mail and on their dashboard.`
+          : `${leave.user.name} sees it on their dashboard, but no mail went. Add your Gmail App Password in your profile.`,
       );
       setTimeout(() => {
         setDecided(({ [leave.id]: _done, ...rest }) => rest);

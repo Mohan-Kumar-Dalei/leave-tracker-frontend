@@ -168,7 +168,7 @@ export function ReviewDialog({ leave, decision: startDecision, onClose, onDecide
 
         {pending ? (
           <section className="space-y-2">
-            <SendingFrom />
+            <SendingFrom still="They still see your decision in TeamDesk." />
             {notice && (
               <p role="status" className="mb-3 rounded-lg bg-pending-soft px-3 py-2 text-[13px] text-pending">
                 {notice}

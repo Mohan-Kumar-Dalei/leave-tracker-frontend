@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Pencil, Plus, RotateCcw, Send, Trash2, X } from 'lucide-react';
 import { Fragment, useState } from 'react';
-import { SendingFrom } from '../../components/GmailConnect';
+import { SendingFrom, useCanMail } from '../../components/GmailConnect';
 import { AddressField, SignatureCard } from '../../components/MailParts';
 import { Button, Empty, FormError, Panel, PanelTitle, TextArea, TextInput } from '../../components/ui';
 import { api } from '../../lib/api';
@@ -222,16 +222,10 @@ function TableEditor({ day, table, onChange }) {
   );
 }
 
-// The table in boxes holds text, whatever it was counted as.
-const asText = (table) => ({
-  ...table,
-  works: table.works.map((work) => ({ ...work, rows: work.rows.map((row) => ({ label: row.label, value: String(row.value) })) })),
-});
-
 // The tab: the mail on one side, how it will arrive on the other. Work typed in
 // My work and not saved yet is saved along with it.
 export function WorkMailTab({ person, day, today, entries, types, dayNote, dayPicker, onWork }) {
-  const { changes, errors, problem, info, mail, table, saving, setMail, submit } = useDay({
+  const { changes, errors, problem, info, mail, made, renewed, asSent, saving, setMail, submit } = useDay({
     person,
     day,
     today,
@@ -241,17 +235,16 @@ export function WorkMailTab({ person, day, today, entries, types, dayNote, dayPi
     mailing: true,
   });
   const [editing, setEditing] = useState(false);
-  // `from` is the table My work made when the changing began.
-  const made = table && asText(table);
+  const canMail = useCanMail();
   const shown = mail.sheet?.now ?? made;
-  const before = Boolean(mail.sheet && !mail.sheet.from);
+  const before = Boolean(mail.sheet?.mailed);
   const moved = Boolean(mail.sheet?.from && made && mail.sheet.from !== JSON.stringify(made));
   const { data: compose } = useQuery({ queryKey: ['compose'], queryFn: () => api.get('/me/compose') });
   const names = Object.fromEntries((compose?.contacts ?? []).map((contact) => [contact.email, contact.name]));
   const wrong = errors.mail ?? {};
   const sent = info?.sent;
   const again = sent && sent.status !== 'failed';
-  const label = changes.length ? 'Save and send mail' : again ? 'Send an update' : 'Send mail';
+  const label = changes.length ? 'Save and send mail' : asSent ? 'Mail sent' : again ? 'Send an update' : 'Send mail';
   return (
     <div className="grid gap-4 *:min-w-0 lg:min-h-full lg:grid-cols-[5fr_6fr]">
       <Panel>
@@ -286,10 +279,11 @@ export function WorkMailTab({ person, day, today, entries, types, dayNote, dayPi
           <FormError>{wrong.sheet ?? problem}</FormError>
           <div className="flex flex-wrap items-center justify-end gap-3">
             {changes.length > 0 && <p className="text-[13px] text-muted">Your unsaved work is saved with it.</p>}
+            {asSent && <p className="text-[13px] text-muted">Edit the table, add work or change the mail to send an update.</p>}
             <Button
               className="max-sm:w-full"
               loading={saving}
-              disabled={!info || !table || sent?.status === 'sending'}
+              disabled={!info || !made || !canMail || asSent || sent?.status === 'sending'}
               onClick={() => submit() && setEditing(false)}
             >
               <Send className="h-4 w-4" aria-hidden="true" />
@@ -301,7 +295,7 @@ export function WorkMailTab({ person, day, today, entries, types, dayNote, dayPi
       <Panel>
         <PanelTitle
           action={
-            table && (
+            made && (
               <div className="flex items-center gap-2">
                 {mail.sheet && (
                   <Button variant="ghost" onClick={() => setMail({ sheet: undefined })}>
@@ -319,16 +313,18 @@ export function WorkMailTab({ person, day, today, entries, types, dayNote, dayPi
         >
           How it will look
         </PanelTitle>
-        {table && (editing || moved || before) && (
+        {made && (editing || moved || before || renewed) && (
           <p className={`border-b border-line px-4 py-2 text-[13px] sm:px-5 ${moved ? 'bg-pending-soft text-pending' : 'text-muted'}`}>
             {moved
               ? 'My work has changed since you edited this table. Undo changes to take the new numbers.'
-              : before && !editing
-                ? 'This is the table as you last mailed it. Undo changes to take the numbers from My work.'
-                : 'Change any name or number. It changes this mail only, not your saved work.'}
+              : renewed && !editing
+                ? 'My work has changed since the last mail, so the table is made from it again. Anything you had edited needs editing again.'
+                : before && !editing
+                  ? 'This is the table as you last mailed it. Undo changes to take the numbers from My work.'
+                  : 'Change any name or number. It changes this mail only, not your saved work.'}
           </p>
         )}
-        {table ? (
+        {made ? (
           <div className="space-y-4 overflow-hidden rounded-b-xl bg-white p-4 font-[Arial,Helvetica,sans-serif] text-[13px] text-[#202124] sm:p-5">
             <p className="break-words whitespace-pre-wrap">{mail.message}</p>
             {editing ? (

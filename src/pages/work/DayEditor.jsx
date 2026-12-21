@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, Field, FormError, IconButton, SelectBox, TextInput, inputClass } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useToast } from '../../lib/toast';
-import { addCounts, asText, workTable } from '../../lib/workMail';
+import { addCounts, asText, sentMail, workTable } from '../../lib/workMail';
 
 /* One person's day: their pieces of work, each with the target (for a lead),
    what was achieved and what came of it, all saved by the one Save next to
@@ -476,16 +476,18 @@ export function useDay({ person, day, today, entries, types = [], dayNote = null
   // `from` is the table My work made when the changing began.
   // Work added or changed since the last mail starts the table afresh, so none
   // of it is left out.
-  const sent = info?.sent;
+  const sent = sentMail(info?.sent);
   const made = table && asText(table);
   const same = (one, two) => JSON.stringify(one) === JSON.stringify(two);
   const renewed = Boolean(sent?.sheet && sent.made && made && !('sheet' in draft.mail) && !same(made, sent.made));
+  // The words start from what was mailed last for this day, as the table does.
+  const words = sent?.message ?? info?.message ?? '';
   const mail = {
     to: [],
     cc: [],
     subject: '',
-    message: '',
     ...info,
+    message: words,
     ...(sent?.sheet && !renewed ? { sheet: { now: sent.sheet, from: sent.made ? JSON.stringify(sent.made) : null, mailed: true } } : {}),
     ...draft.mail,
   };
@@ -502,7 +504,7 @@ export function useDay({ person, day, today, entries, types = [], dayNote = null
     (!typed.to || same([...typed.to].sort(), [...sent.to].sort())) &&
     (!typed.cc || same([...typed.cc].sort(), [...sent.cc].sort())) &&
     (typed.subject === undefined || [sent.subject, info.subject].some((subject) => plain(subject) === plain(typed.subject))) &&
-    (typed.message === undefined || [sent.message, info.message].some((message) => message.trim() === typed.message.trim()));
+    (typed.message === undefined || typed.message.trim() === words.trim());
 
   const save = useMutation({
     mutationFn: () =>
@@ -583,6 +585,7 @@ export function useDay({ person, day, today, entries, types = [], dayNote = null
     problem,
     info,
     mail,
+    words,
     made,
     renewed,
     asSent,

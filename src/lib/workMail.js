@@ -34,7 +34,7 @@ function workRows({ name, total, lines }) {
     return found;
   };
   const first = FIRST.map(([label]) => take(label)).filter(Boolean);
-  const last = LAST.map(([label]) => take(label) ?? { label, value: 0 });
+  const last = LAST.map(([label]) => take(label)).filter(Boolean);
   return {
     label: 'Work Name',
     name,
@@ -61,6 +61,14 @@ export const asText = (table) => ({
   ...table,
   works: table.works.map((work) => ({ ...work, rows: work.rows.map((row) => ({ label: row.label, value: String(row.value) })) })),
 });
+
+// Mails sent before 21 Dec 2026 had Pending and Other issue under every work,
+// at 0. Those rows are left out, so such a mail still matches its day's work.
+const isFiller = (row) => row.value === '0' && LAST.some(([label]) => label === row.label);
+const unfilled = (table) =>
+  table && { ...table, works: table.works.map((work) => ({ ...work, rows: work.rows.filter((row) => !isFiller(row)) })) };
+export const sentMail = (mail) =>
+  mail?.made?.works.some((work) => work.rows.some(isFiller)) ? { ...mail, made: unfilled(mail.made), sheet: unfilled(mail.sheet) } : mail;
 
 // Counts added to what is already there, label by label, as the server does.
 export function addCounts(saved = [], more = []) {

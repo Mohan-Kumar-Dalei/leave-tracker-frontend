@@ -3,7 +3,7 @@ import { Pencil, Plus, RotateCcw, Send, Trash2, X } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { SendingFrom, useCanMail } from '../../components/GmailConnect';
 import { AddressField, SignatureCard } from '../../components/MailParts';
-import { Button, Empty, FormError, Panel, PanelTitle, TextArea, TextInput } from '../../components/ui';
+import { Button, Empty, FormError, Panel, PanelTitle, TextInput } from '../../components/ui';
 import { api } from '../../lib/api';
 import { slashDate } from '../../lib/dates';
 import { useDay } from './DayEditor';
@@ -222,10 +222,25 @@ function TableEditor({ day, table, onChange }) {
   );
 }
 
+// The mail's words, changed where they stand in the mail.
+function MessageEditor({ value, onChange }) {
+  return (
+    <textarea
+      aria-label="Message"
+      rows={3}
+      maxLength={2000}
+      placeholder="Write a line for the mail"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      className="field-sizing-content block min-h-16 w-full resize-none rounded-md border border-[#c4c7cc] bg-white px-2 py-1.5 text-[13px] leading-5 text-black focus:bg-[#e8f0fe] focus:outline-2 focus:-outline-offset-2 focus:outline-[#1155cc] max-sm:text-base max-sm:leading-6"
+    />
+  );
+}
+
 // The tab: the mail on one side, how it will arrive on the other. Work typed in
 // My work and not saved yet is saved along with it.
 export function WorkMailTab({ person, day, today, entries, types, dayNote, dayPicker, onWork }) {
-  const { changes, errors, problem, info, mail, made, renewed, asSent, saving, setMail, submit } = useDay({
+  const { changes, errors, problem, info, mail, words, made, renewed, asSent, saving, setMail, submit } = useDay({
     person,
     day,
     today,
@@ -239,6 +254,9 @@ export function WorkMailTab({ person, day, today, entries, types, dayNote, dayPi
   const shown = mail.sheet?.now ?? made;
   const before = Boolean(mail.sheet?.mailed);
   const moved = Boolean(mail.sheet?.from && made && mail.sheet.from !== JSON.stringify(made));
+  const reworded = mail.message !== words;
+  // New words go back first; a table from the last mail stays until asked again.
+  const undo = () => setMail({ message: words, ...(before && reworded ? {} : { sheet: undefined }) });
   const { data: compose } = useQuery({ queryKey: ['compose'], queryFn: () => api.get('/me/compose') });
   const names = Object.fromEntries((compose?.contacts ?? []).map((contact) => [contact.email, contact.name]));
   const wrong = errors.mail ?? {};
@@ -268,18 +286,10 @@ export function WorkMailTab({ person, day, today, entries, types, dayNote, dayPi
             error={wrong.subject}
             onChange={(event) => setMail({ subject: event.target.value })}
           />
-          <TextArea
-            label="Message"
-            rows={3}
-            maxLength={2000}
-            value={mail.message}
-            error={wrong.message}
-            onChange={(event) => setMail({ message: event.target.value })}
-          />
           <FormError>{wrong.sheet ?? problem}</FormError>
           <div className="flex flex-wrap items-center justify-end gap-3">
             {changes.length > 0 && <p className="text-[13px] text-muted">Your unsaved work is saved with it.</p>}
-            {asSent && <p className="text-[13px] text-muted">Edit the table, add work or change the mail to send an update.</p>}
+            {asSent && <p className="text-[13px] text-muted">Edit the mail or add work to send an update.</p>}
             <Button
               className="max-sm:w-full"
               loading={saving}
@@ -297,15 +307,15 @@ export function WorkMailTab({ person, day, today, entries, types, dayNote, dayPi
           action={
             made && (
               <div className="flex items-center gap-2">
-                {mail.sheet && (
-                  <Button variant="ghost" onClick={() => setMail({ sheet: undefined })}>
+                {(mail.sheet || reworded) && (
+                  <Button variant="ghost" onClick={undo}>
                     <RotateCcw className="h-4 w-4" aria-hidden="true" />
                     <span className="max-sm:sr-only">Undo changes</span>
                   </Button>
                 )}
                 <Button variant="secondary" aria-pressed={editing} onClick={() => setEditing((now) => !now)}>
                   {!editing && <Pencil className="h-4 w-4" aria-hidden="true" />}
-                  {editing ? 'Done' : 'Edit table'}
+                  {editing ? 'Done' : 'Edit mail'}
                 </Button>
               </div>
             )
@@ -321,12 +331,19 @@ export function WorkMailTab({ person, day, today, entries, types, dayNote, dayPi
                 ? 'My work has changed since the last mail, so the table is made from it again. Anything you had edited needs editing again.'
                 : before && !editing
                   ? 'This is the table as you last mailed it. Undo changes to take the numbers from My work.'
-                  : 'Change any name or number. It changes this mail only, not your saved work.'}
+                  : 'Change the message, any name or number. It changes this mail only, not your saved work.'}
           </p>
         )}
         {made ? (
           <div className="space-y-4 overflow-hidden rounded-b-xl bg-white p-4 font-[Arial,Helvetica,sans-serif] text-[13px] text-[#202124] sm:p-5">
-            <p className="break-words whitespace-pre-wrap">{mail.message}</p>
+            <div>
+              {editing ? (
+                <MessageEditor value={mail.message} onChange={(message) => setMail({ message })} />
+              ) : (
+                <p className="break-words whitespace-pre-wrap">{mail.message}</p>
+              )}
+              {wrong.message && <p className="mt-1 text-[#b3261e]">{wrong.message}</p>}
+            </div>
             {editing ? (
               <TableEditor
                 day={day.date}

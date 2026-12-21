@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { GmailPanel } from '../components/GmailConnect';
+import { MadeIn } from '../components/MadeIn';
 import { SignatureSettings } from '../components/MailParts';
 import { ProfilePhotoPanel } from '../components/ProfilePhoto';
 import { z } from 'zod';
@@ -212,6 +213,7 @@ export default function Profile() {
             </form>
           </Panel>
           <GmailPanel />
+          <MadeIn className="pt-6 pb-4" />
         </div>
       </Reveal>
     </div>

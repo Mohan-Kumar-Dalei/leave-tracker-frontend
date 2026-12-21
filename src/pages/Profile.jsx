@@ -213,7 +213,7 @@ export default function Profile() {
             </form>
           </Panel>
           <GmailPanel />
-          <MadeIn className="pt-6 pb-4" />
+          <MadeIn className="px-5 pt-2 pb-4" />
         </div>
       </Reveal>
     </div>

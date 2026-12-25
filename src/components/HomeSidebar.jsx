@@ -47,7 +47,7 @@ function WeekendNote() {
   );
 }
 
-function ProfileCard({ me, onOpen, weekend = false }) {
+function ProfileCard({ me, onOpen, holiday = null, weekend = false }) {
   const [wave] = useState(() => firstLookThisSignIn(me.id));
   return (
     <Panel className="overflow-hidden text-center">
@@ -59,9 +59,9 @@ function ProfileCard({ me, onOpen, weekend = false }) {
           <span className="font-semibold">{me.name}</span>
         </p>
         <p className="mt-0.5 text-[13px] text-muted">{me.designation}</p>
-        {(weekend || me.leave) && (
+        {(holiday || weekend || me.leave) && (
           <div className="mt-2">
-            <DayTag leave={me.leave} weekend={weekend} short />
+            <DayTag leave={me.leave} holiday={holiday} weekend={weekend} short />
           </div>
         )}
         <ProfileCheckIn />
@@ -70,11 +70,11 @@ function ProfileCard({ me, onOpen, weekend = false }) {
   );
 }
 
-function ReportingTo({ manager, onOpen, weekend = false, presence }) {
+function ReportingTo({ manager, onOpen, holiday = null, weekend = false, presence }) {
   return (
     <Panel className="p-2">
       <p className="px-2 pt-1 text-xs font-medium uppercase tracking-wide text-muted">Reporting to</p>
-      <MemberRow member={manager} onOpen={onOpen} shortTag weekend={weekend} presence={presence} />
+      <MemberRow member={manager} onOpen={onOpen} shortTag holiday={holiday} weekend={weekend} presence={presence} />
     </Panel>
   );
 }
@@ -154,18 +154,19 @@ export function HomeSidebar({ show = 3 }) {
   const away = others.filter((member) => leaveNow(member.leave)).length;
   const rest = others.length - fit;
   const weekend = Boolean(data.weekend);
+  const holiday = data.holiday ?? null;
 
   return (
     <div className="flex flex-col gap-4 lg:h-full">
-      <ProfileCard me={me} onOpen={setOpen} weekend={weekend} />
-      {manager && <ReportingTo manager={manager} onOpen={setOpen} weekend={weekend} presence={here[manager.id]} />}
+      <ProfileCard me={me} onOpen={setOpen} holiday={holiday} weekend={weekend} />
+      {manager && <ReportingTo manager={manager} onOpen={setOpen} holiday={holiday} weekend={weekend} presence={here[manager.id]} />}
 
       <Panel className="lg:flex lg:flex-1 lg:flex-col">
         {weekend && <WeekendNote />}
         <div className="px-4 pb-1 pt-3">
           <h2 className="text-sm font-semibold">Department members</h2>
           <p className="text-xs text-muted">
-            {weekend ? 'Weekend, nobody is working today' : away > 0 ? `${away} on leave today` : 'Nobody on leave today'}
+            {holiday ? 'Holiday, nobody is working today' : weekend ? 'Weekend, nobody is working today' : away > 0 ? `${away} on leave today` : 'Nobody on leave today'}
           </p>
         </div>
         {/* On a wide screen every row is laid out (taking no height of its
@@ -175,7 +176,7 @@ export function HomeSidebar({ show = 3 }) {
           <ul className="divide-y divide-line px-2 pb-1 lg:absolute lg:inset-x-0 lg:top-0">
             {others.map((member, index) => (
               <li key={member.id} aria-hidden={index >= fit || undefined} className={index >= fit ? 'max-lg:hidden lg:invisible' : ''}>
-                <MemberRow member={member} onOpen={setOpen} shortTag weekend={weekend} presence={here[member.id]} />
+                <MemberRow member={member} onOpen={setOpen} shortTag holiday={holiday} weekend={weekend} presence={here[member.id]} />
               </li>
             ))}
           </ul>
@@ -194,6 +195,7 @@ export function HomeSidebar({ show = 3 }) {
       {all && (
         <AllMembers
           members={others}
+          holiday={holiday}
           weekend={weekend}
           presence={here}
           onClose={() => setAll(false)}

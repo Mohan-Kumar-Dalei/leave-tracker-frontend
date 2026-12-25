@@ -76,13 +76,19 @@ export function LeaveTag({ leave: given, short = false, className = '' }) {
   );
 }
 
-// The weekend: everyone is off, so everyone gets a sunny tag instead of leave.
+// The weekend: everyone is off, so everyone gets a green tag instead of leave.
 export function WeekendTag({ className = '' }) {
-  return <span className={`inline-block text-xs font-medium text-[#a8650b] dark:text-[#f5c26b] ${className}`}>Weekend</span>;
+  return <span className={`inline-block text-xs font-medium text-approved ${className}`}>Weekend</span>;
 }
 
-// Today's tag: the weekend for everyone, else their leave, if any.
-export function DayTag({ leave, weekend = false, short = false, className = '' }) {
+// An office holiday, by name, in orange with a light passing over the words.
+export function HolidayTag({ name, className = '' }) {
+  return <span className={`holiday-shimmer inline-block max-w-full truncate align-bottom text-xs font-semibold ${className}`}>Holiday · {name}</span>;
+}
+
+// Today's tag: the holiday or the weekend for everyone, else their leave.
+export function DayTag({ leave, holiday = null, weekend = false, short = false, className = '' }) {
+  if (holiday) return <HolidayTag name={holiday} className={className} />;
   return weekend ? <WeekendTag className={className} /> : <LeaveTag leave={leave} short={short} className={className} />;
 }
 
@@ -91,7 +97,7 @@ export const leaveFirst = (members) =>
   [...members].sort((a, b) => Number(Boolean(leaveNow(b.leave))) - Number(Boolean(leaveNow(a.leave))) || a.name.localeCompare(b.name));
 
 // `presence` is today's In, Out or Yet to check in, when it is known.
-export function MemberRow({ member, onOpen, detail = 'leave', shortTag = false, weekend = false, presence }) {
+export function MemberRow({ member, onOpen, detail = 'leave', shortTag = false, holiday = null, weekend = false, presence }) {
   return (
     <button
       type="button"
@@ -116,9 +122,9 @@ export function MemberRow({ member, onOpen, detail = 'leave', shortTag = false, 
           ) : (
             <span className="min-w-0 flex-1 truncate text-[13px] text-muted">{member.designation}</span>
           )}
-          {!weekend && presence && presence !== 'leave' && <PresenceTag word={presence} className="shrink-0 text-[12px]" />}
+          {!weekend && !holiday && presence && presence !== 'leave' && <PresenceTag word={presence} className="shrink-0 text-[12px]" />}
         </span>
-        <DayTag leave={member.leave} weekend={weekend} short={shortTag} className="mt-1" />
+        <DayTag leave={member.leave} holiday={holiday} weekend={weekend} short={shortTag} className="mt-1" />
       </span>
     </button>
   );
@@ -187,7 +193,7 @@ export function MemberProfile({ member, onClose }) {
             <span className="mx-1.5 text-line">·</span>
             <span className="tabular-nums">{member.employeeId}</span>
           </p>
-          <DayTag leave={member.leave} weekend={Boolean(data?.weekend)} className="mt-2" />
+          <DayTag leave={member.leave} holiday={data?.holiday} weekend={Boolean(data?.weekend)} className="mt-2" />
           <div className="mt-4 grid grid-cols-2 gap-2">
             <a
               href={`mailto:${member.email}`}
@@ -237,7 +243,7 @@ export function MemberProfile({ member, onClose }) {
   );
 }
 
-export function AllMembers({ members, onOpen, onClose, weekend = false, presence = {} }) {
+export function AllMembers({ members, onOpen, onClose, holiday = null, weekend = false, presence = {} }) {
   const [query, setQuery] = useState('');
   const shown = useMemo(() => {
     const words = query.trim().toLowerCase();
@@ -262,7 +268,7 @@ export function AllMembers({ members, onOpen, onClose, weekend = false, presence
       <ul className="mt-3 h-[min(420px,50dvh)] divide-y divide-line overflow-y-auto overscroll-contain">
         {shown.map((member) => (
           <li key={member.id}>
-            <MemberRow member={member} onOpen={onOpen} weekend={weekend} presence={presence[member.id]} />
+            <MemberRow member={member} onOpen={onOpen} holiday={holiday} weekend={weekend} presence={presence[member.id]} />
           </li>
         ))}
         {shown.length === 0 && <li className="px-2 py-6 text-center text-sm text-muted">Nobody matches that search.</li>}

@@ -97,8 +97,9 @@ function UsageByType({ rows, className = '' }) {
   );
 }
 
-function subtitle(data, weekend = false) {
+function subtitle(data, weekend = false, holiday = null) {
   const date = `${weekday(data.today)}, ${longDate(data.today)}.`;
+  if (holiday) return `${date} It's a holiday for ${holiday}, enjoy the day off.`;
   if (weekend) return `${date} It's the weekend, enjoy the day off.`;
   const away = data.awayToday.length;
   if (away === 0) return `${date} Everyone is in today.`;
@@ -124,7 +125,7 @@ export default function Overview() {
           {greeting()}, {user.name.split(' ')[0]}
         </h1>
         {data ? (
-          <p className="mt-1 text-sm text-muted">{subtitle(data, Boolean(team?.weekend))}</p>
+          <p className="mt-1 text-sm text-muted">{subtitle(data, Boolean(team?.weekend), team?.holiday)}</p>
         ) : (
           <p className="mt-2 h-4 w-64 max-w-full animate-pulse rounded bg-sunken motion-reduce:animate-none" aria-hidden="true" />
         )}

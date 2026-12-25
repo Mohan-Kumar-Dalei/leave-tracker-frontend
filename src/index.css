@@ -363,6 +363,38 @@
   }
 }
 
+/* The holiday tag's words: orange, with a light passing over them. Without
+   motion, or where the text cannot be painted this way, plain orange. */
+.holiday-shimmer {
+  --holiday: #b45309;
+  --holiday-light: #fb923c;
+  color: var(--holiday);
+}
+[data-theme="dark"] .holiday-shimmer {
+  --holiday: #fb923c;
+  --holiday-light: #ffedd5;
+}
+@keyframes holiday-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  60%,
+  to {
+    background-position: 0% 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (background-clip: text) or (-webkit-background-clip: text) {
+    .holiday-shimmer {
+      color: transparent;
+      background: linear-gradient(100deg, var(--holiday) 42%, var(--holiday-light) 50%, var(--holiday) 58%) 100% 0 / 300% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      animation: holiday-shimmer 3s linear infinite;
+    }
+  }
+}
+
 /* Content easing in as a page opens (Reveal). `backwards` holds the first
    frame during any delay and leaves nothing applied afterwards. */
 @keyframes reveal-in {

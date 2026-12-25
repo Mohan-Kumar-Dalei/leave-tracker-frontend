@@ -363,6 +363,146 @@
   }
 }
 
+/* Santa's visit at Christmas (components/Santa.jsx): night falls, a moon
+   rises, and he comes in from the left, stops, and goes up to the right. */
+.santa-night,
+.santa-credit {
+  animation: santa-night 10.5s both;
+}
+.santa-moon {
+  background: radial-gradient(circle at 38% 34%, #fffdf2 0%, #ffeec2 46%, #f3cf8a 78%, #e2b46a 100%);
+  box-shadow:
+    0 0 60px 12px rgb(255 226 160 / 0.55),
+    0 0 180px 60px rgb(255 208 130 / 0.28);
+  animation: santa-moon 10.5s both;
+}
+.santa-flight {
+  animation: santa-flight 10.5s both;
+}
+.santa-bob {
+  animation: santa-bob 1.6s ease-in-out infinite alternate;
+}
+.santa-words {
+  transform-origin: 50% 120%;
+  animation: santa-words 5.2s 2.5s both;
+}
+.santa-title {
+  color: transparent;
+  background: linear-gradient(100deg, #ffffff 36%, #ffd56b 46%, #ffffff 52%, #ffe9ae 60%, #ffffff 68%) 100% 0 / 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 2px 10px rgb(7 13 38 / 0.75)) drop-shadow(0 0 18px rgb(255 200 90 / 0.55));
+  animation: santa-title 2.6s linear infinite;
+}
+@keyframes santa-night {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  12%,
+  84% {
+    opacity: 0.86;
+  }
+}
+@keyframes santa-moon {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 26vh) scale(0.8);
+  }
+  22%,
+  78% {
+    opacity: 0.95;
+    transform: translate(-50%, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -4vh) scale(1.02);
+  }
+}
+@keyframes santa-flight {
+  0% {
+    transform: translate(-108%, 24vh) rotate(-9deg) scale(0.7);
+    animation-timing-function: cubic-bezier(0.18, 0.72, 0.28, 1);
+  }
+  29% {
+    transform: translate(calc(50vw - 50%), 0) rotate(0deg) scale(1);
+  }
+  70% {
+    transform: translate(calc(50vw - 50% + 10px), 0) rotate(0deg) scale(1);
+    animation-timing-function: cubic-bezier(0.62, 0, 0.78, 0.4);
+  }
+  96%,
+  100% {
+    transform: translate(108vw, -46vh) rotate(-20deg) scale(0.6);
+  }
+}
+@keyframes santa-bob {
+  from {
+    transform: translateY(-6px) rotate(-0.8deg);
+  }
+  to {
+    transform: translateY(6px) rotate(0.8deg);
+  }
+}
+@keyframes santa-words {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  8% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  12%,
+  90% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+@keyframes santa-title {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+@keyframes santa-still {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  8%,
+  92% {
+    opacity: 1;
+  }
+}
+/* Without motion he does not fly: he is simply there for a moment. */
+@media (prefers-reduced-motion: reduce) {
+  .santa-night {
+    opacity: 0.86;
+  }
+  .santa-moon {
+    transform: translateX(-50%);
+  }
+  .santa-flight {
+    transform: translateX(calc(50vw - 50%));
+    animation: santa-still 6s both;
+  }
+  .santa-night,
+  .santa-credit,
+  .santa-moon,
+  .santa-bob,
+  .santa-words,
+  .santa-title {
+    animation: none;
+  }
+}
+
 /* The holiday tag's words: orange, with a light passing over them. Without
    motion, or where the text cannot be painted this way, plain orange. */
 .holiday-shimmer {
